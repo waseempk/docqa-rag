@@ -1,0 +1,7 @@
+﻿Contoso Outdoor Warranty
+
+Backpacks and duffel bags carry a lifetime warranty against manufacturing defects. Tents carry a 2 year warranty. Hiking boots carry a 1 year warranty. Sleeping bags carry a 5 year warranty.
+
+The warranty covers defects in materials and workmanship, such as broken zippers, failed seams and delaminating soles. It does not cover normal wear and tear, damage from misuse, damage from fire, or fading from sunlight.
+
+To make a warranty claim, email warranty@contoso-outdoor.example with your order number and at least two photos of the problem. We reply within 3 business days. If the claim is approved we repair the item, replace it, or issue store credit, at our choice. Warranty claims are separate from returns, and the 30 day return window does not apply.
