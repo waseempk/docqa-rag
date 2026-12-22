@@ -1,7 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -14,9 +13,5 @@
     <ProjectReference Include="..\DocQa.Domain\DocQa.Domain.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- ClinicTools is an internal class; keeps it as-is while the API still uses it. -->
-    <InternalsVisibleTo Include="DocQa.Api" />
-  </ItemGroup>
 
 </Project>

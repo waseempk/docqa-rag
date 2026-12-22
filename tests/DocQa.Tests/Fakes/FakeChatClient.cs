@@ -13,11 +13,14 @@ namespace DocQa.Tests.Fakes
     {
         public List<ChatMessage> LastMessages { get; private set; } = [];
 
+        public ChatOptions? LastOptions { get; private set; }
+
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             LastMessages = messages.ToList();
+            LastOptions = options;
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply)));
         }
 
@@ -26,6 +29,7 @@ namespace DocQa.Tests.Fakes
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             LastMessages = messages.ToList();
+            LastOptions = options;
             yield return new ChatResponseUpdate(ChatRole.Assistant, reply);
             await Task.CompletedTask;
         }

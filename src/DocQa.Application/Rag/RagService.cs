@@ -7,8 +7,7 @@ namespace DocQa.Application.Rag;
 
 public class RagService(
     IChatClient chat,
-    IEmbeddingGenerator<string, Embedding<float>> embedder,
-    IVectorStore store,
+    Retriever retriever,
     RagOptions options,
     ILogger<RagService> log)
 {
@@ -30,8 +29,7 @@ public class RagService(
         var o = options;
         var sw = Stopwatch.StartNew();
 
-        var queryVector = await embedder.GenerateVectorAsync(question, cancellationToken: ct);
-        var hits = store.Search(queryVector, o.TopK);
+        var hits = await retriever.SearchAsync(question, ct);
         var sources = hits.Select((h, i) => new SourceRef(i + 1, h.Chunk.Source, h.Chunk.Index, h.Score)).ToList();
 
         // Cheap exit: nothing close enough, so don't pay for a model call.

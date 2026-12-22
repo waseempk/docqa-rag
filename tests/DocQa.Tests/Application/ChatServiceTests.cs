@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using DocQa.Application.Services;
 using DocQa.Tests.Fakes;
 using Microsoft.Extensions.AI;
 

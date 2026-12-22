@@ -1,10 +1,8 @@
-﻿using DocQa;
-using DocQa.Api.Contracts;
+﻿using DocQa.Api.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
-using System.Numerics.Tensors;
 
-namespace AiLab.Controllers;
+namespace DocQa.Api.Controllers;
 
 [ApiController]
 public class AiController(
@@ -31,21 +29,6 @@ public class AiController(
         }
     }
 
-    [HttpGet("/tools")]
-    public async Task<ActionResult<string>> Tools(string q, IChatClient chat)
-    {
-        var options = new ChatOptions
-        {
-            Temperature = 0f,
-            Tools =
-            [
-                AIFunctionFactory.Create(ClinicTools.GetClinicHours),
-                AIFunctionFactory.Create(ClinicTools.GetClinicPhone)
-            ]
-        };
-
-        var response = await chat.GetResponseAsync(q, options);
-        return response.Text;
-    }
+    
 
 }

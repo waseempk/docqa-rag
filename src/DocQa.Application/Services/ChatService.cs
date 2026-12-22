@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.AI;
 
-namespace DocQa
+namespace DocQa.Application.Services
 {   
 
     public class ChatService(IChatClient chat)

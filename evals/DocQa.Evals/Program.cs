@@ -25,7 +25,7 @@ foreach (var c in cases)
     try
     {
         var r = (await http.GetFromJsonAsync<AskResult>(
-            $"/ask?q={Uri.EscapeDataString(c.Question)}", json))!;
+            $"/{c.Endpoint ?? "ask"}?q={Uri.EscapeDataString(c.Question)}", json))!;
         answer = r.Answer;
         totalMs += r.Milliseconds;
         totalCost += r.CostUsd;
@@ -79,8 +79,16 @@ static List<string> Check(EvalCase c, AskResult r)
         if (answer.Contains(s, StringComparison.OrdinalIgnoreCase))
             problems.Add($"contains forbidden '{s}'");
 
-    if (c.ExpectedSource is not null && !r.Sources.Any(s => s.Source == c.ExpectedSource))
+    if (c.ExpectedSource is not null && !(r.Sources?.Any(s => s.Source == c.ExpectedSource) ?? false))
         problems.Add($"{c.ExpectedSource} was not retrieved");
+
+    foreach (var tool in c.ExpectedTools ?? [])
+        if (!(r.Trace?.Any(t => t.StartsWith($"CALL {tool}(")) ?? false))
+            problems.Add($"expected a call to {tool}");
+
+    foreach (var tool in c.ForbiddenTools ?? [])
+        if (r.Trace?.Any(t => t.StartsWith($"CALL {tool}(")) ?? false)
+            problems.Add($"must not call {tool}");
 
     if (c.Type == "unanswerable" && !answer.Contains("don't know", StringComparison.OrdinalIgnoreCase))
         problems.Add("should have said it doesn't know");
@@ -89,7 +97,8 @@ static List<string> Check(EvalCase c, AskResult r)
 }
 
 record EvalCase(string Id, string Type, string Question,
-    string[]? MustContain, string[]? MustContainAny, string[]? Forbidden, string? ExpectedSource);
+    string[]? MustContain, string[]? MustContainAny, string[]? Forbidden, string? ExpectedSource,
+    string? Endpoint, string[]? ExpectedTools, string[]? ForbiddenTools);
 record SourceRef(int N, string Source, int Index, float Score);
-record AskResult(string Answer, List<SourceRef> Sources,
+record AskResult(string Answer, List<SourceRef>? Sources, List<string>? Trace,
     long TokensIn, long TokensOut, decimal CostUsd, long Milliseconds);

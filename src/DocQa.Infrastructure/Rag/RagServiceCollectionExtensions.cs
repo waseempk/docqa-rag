@@ -30,6 +30,7 @@ public static class RagServiceCollectionExtensions
         services.AddSingleton(rag);
         services.AddSingleton<IVectorStore, InMemoryVectorStore>();
         services.AddSingleton<Ingestor>();
+        services.AddSingleton<Retriever>();
         services.AddSingleton<RagService>();
         return services;
     }

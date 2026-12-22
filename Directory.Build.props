@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Applies to every project under this folder. Don't set TargetFramework in the individual .csproj files. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+</Project>

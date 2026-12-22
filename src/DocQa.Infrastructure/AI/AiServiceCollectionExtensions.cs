@@ -7,6 +7,9 @@ namespace DocQa.Infrastructure.AI;
 
 public static class AiServiceCollectionExtensions
 {
+    // An agent that keeps calling tools has to stop. Each round is one model call plus its tool calls.
+    private const int MaxToolRounds = 5;
+
     // To support another vendor, implement IAiProvider and add it here.
     private static readonly IAiProvider[] Providers =
     [
@@ -23,7 +26,7 @@ public static class AiServiceCollectionExtensions
         // The rest of the app depends on these two interfaces, not on any vendor.
         services.AddSingleton<IChatClient>(_ =>
             new ChatClientBuilder(chat.Provider.CreateChatClient(options.Chat, chat.ApiKey))
-                .UseFunctionInvocation()
+                .UseFunctionInvocation(configure: c => c.MaximumIterationsPerRequest = MaxToolRounds)
                 .Use(inner => new ResilientChatClient(inner))   // each model call is retried on its own
                 .Build());
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(_ =>
