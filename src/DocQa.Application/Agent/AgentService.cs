@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using DocQa.Application.AI;
 using DocQa.Application.Rag;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,7 @@ public class AgentService(
     IChatClient chat,
     AgentTools tools,
     RagOptions options,
+    IAiModels models,
     ILogger<AgentService> log)
 {
     private const string SystemPrompt = """
@@ -53,7 +55,7 @@ public class AgentService(
 
         long tokensIn = response.Usage?.InputTokenCount ?? 0;
         long tokensOut = response.Usage?.OutputTokenCount ?? 0;
-        var cost = Cost.Usd(tokensIn, tokensOut, options.PriceInPerMillion, options.PriceOutPerMillion);
+        var cost = await models.ChatCostAsync(tokensIn, tokensOut, ct);
 
         log.LogInformation(
             "agent role={Role} toolCalls={Calls} tokensIn={In} tokensOut={Out} costUsd={Cost} ms={Ms}",

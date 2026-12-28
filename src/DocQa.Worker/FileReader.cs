@@ -4,7 +4,6 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace DocQa.Worker;
 
@@ -52,7 +51,7 @@ public static class FileReader
                     var finder = new PdfFigures(content);
                     foreach (var page in pdf.GetPages())
                     {
-                        var pageText = ContentOrderTextExtractor.GetText(page);
+                        var pageText = PdfText.Of(page);
                         Append(pageText);
                         Flush(page.Number);
                         if (figures.Count < MaxFigures)

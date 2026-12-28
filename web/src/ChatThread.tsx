@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import Answer from './Answer'
 import { api, ask, type Conversation, type Message } from './api'
 import Evidence from './Evidence'
-
-const suggestions = ['Summarise these documents', 'What are the key points?', 'Show me the charts and figures']
+import Logo from './Logo'
 
 type Props = {
   chatId: string
@@ -65,10 +64,6 @@ export default function ChatThread({ chatId, conversationId, onSaved, me, ready,
           ready ? (
             <div className="empty">
               <h2>What do you want to know?</h2>
-              <p className="muted">Ask in your own words, or start with one of these.</p>
-              <div className="suggestions">
-                {suggestions.map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}
-              </div>
             </div>
           ) : (
             <div className="empty">
@@ -79,10 +74,10 @@ export default function ChatThread({ chatId, conversationId, onSaved, me, ready,
           )
         )}
         {messages.map((m, i) => m.fromUser
-          ? <Turn key={i} mine name="You" initial={me}><p>{m.text}</p></Turn>
+          ? <Turn key={i} me={me}><p>{m.text}</p></Turn>
           : <Reply key={i} chatId={chatId} message={m} />)}
         {busy && (
-          <Turn name="DocQa AI" initial="D">
+          <Turn>
             {streaming ? <Answer text={streaming} /> : <p className="muted">Reading the documents…</p>}
           </Turn>
         )}
@@ -101,12 +96,13 @@ export default function ChatThread({ chatId, conversationId, onSaved, me, ready,
   )
 }
 
-function Turn({ name, initial, mine, children }: { name: string; initial: string; mine?: boolean; children: ReactNode }) {
+/** With `me`, the user's initial, it is a question. Without, an answer. */
+function Turn({ me, children }: { me?: string; children: ReactNode }) {
   return (
-    <article className={mine ? 'turn mine' : 'turn'}>
-      <span className={mine ? 'avatar' : 'logo'} aria-hidden="true">{initial}</span>
+    <article className={me ? 'turn mine' : 'turn'}>
+      {me ? <span className="avatar" aria-hidden="true">{me}</span> : <Logo />}
       <div className="body">
-        <h2>{name}</h2>
+        <h2>{me ? 'You' : 'DocQa AI'}</h2>
         <div className="bubble">{children}</div>
       </div>
     </article>
@@ -124,7 +120,7 @@ function Reply({ chatId, message }: { chatId: string; message: Message }) {
   }
 
   return (
-    <Turn name="DocQa AI" initial="D">
+    <Turn>
       <div ref={root}>
         <Answer text={message.text} onCite={cite} />
         {message.citations.length > 0 && <Evidence chatId={chatId} citations={message.citations} active={active} />}

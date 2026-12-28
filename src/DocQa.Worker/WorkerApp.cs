@@ -44,7 +44,7 @@ public static class WorkerApp
 
     public static IServiceCollection AddIngestion(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddAi(configuration);
+        services.AddAi(UsageSource.Documents);
         services.AddRag(configuration);
         services.AddSingleton<IsolatedExtractor>();
         services.AddSingleton(configuration.GetSection("Figures").Get<FigureOptions>() ?? new FigureOptions());

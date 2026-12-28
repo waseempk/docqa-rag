@@ -11,7 +11,7 @@ public class AgentServiceTests
     {
         var chat = new FakeChatClient("ok");
         var tools = new AgentTools(null!, new FakeTicketStore(), NullLogger<AgentTools>.Instance);
-        var service = new AgentService(chat, tools, new RagOptions(), NullLogger<AgentService>.Instance);
+        var service = new AgentService(chat, tools, new RagOptions(), new FakeModels(), NullLogger<AgentService>.Instance);
         return (service, chat);
     }
 

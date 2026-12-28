@@ -5,7 +5,6 @@ using DocQa.Worker;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -24,6 +23,7 @@ public sealed class AppFixture : IAsyncLifetime
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
     private WebApplicationFactory<Program> _app = null!;
     private IHost _worker = null!;
+    private readonly string _secrets = Directory.CreateTempSubdirectory("docqa-secrets").FullName;
 
     /// <summary>The limited account, the same one the app and the worker use.</summary>
     public string AppConnection { get; private set; } = null!;
@@ -49,13 +49,13 @@ public sealed class AppFixture : IAsyncLifetime
         {
             ["ConnectionStrings:Postgres"] = AppConnection,
             ["OpenAI:ApiKey"] = "not-a-real-key",
+            ["Secrets:KeysPath"] = _secrets, ["Secrets:ReadOnly"] = "true",
             ["Ai:Chat:Provider"] = "OpenAI", ["Ai:Chat:Model"] = "fake",
             ["Ai:Embeddings:Provider"] = "OpenAI", ["Ai:Embeddings:Model"] = "fake",
             ["Rag:Chunking:Size"] = "600", ["Rag:Chunking:Overlap"] = "100"
         });
         worker.Services.AddIngestion(worker.Configuration);
-        worker.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, FakeEmbeddings>();
-        worker.Services.AddSingleton<IChatClient, FakeModel>();
+        FakeProvider.Replace(worker.Services);
         _worker = worker.Build();
         await _worker.StartAsync();
 
@@ -64,6 +64,12 @@ public sealed class AppFixture : IAsyncLifetime
             web.UseEnvironment("Testing");   // so your user secrets are not loaded
             web.UseSetting("ConnectionStrings:Postgres", AppConnection);
             web.UseSetting("OpenAI:ApiKey", "not-a-real-key");
+            web.UseSetting("Secrets:KeysPath", _secrets);
+            foreach (var part in new[] { "Chat", "Embeddings" })
+            {
+                web.UseSetting($"Ai:{part}:Provider", "OpenAI");
+                web.UseSetting($"Ai:{part}:Model", "fake");
+            }
             web.UseSetting("Api:Key", "test-service-key");
             web.UseSetting("Api:SupportKey", SupportKey);
             web.UseSetting("RateLimit:LoginPerMinute", "1000");   // all tests share one address
@@ -73,11 +79,7 @@ public sealed class AppFixture : IAsyncLifetime
             web.UseSetting("Limits:QuestionsPerDay", "5");
             web.UseSetting("Admin:Email", AdminEmail);
             web.UseSetting("Admin:Password", Password);
-            web.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<IChatClient, FakeModel>();
-                services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, FakeEmbeddings>();
-            });
+            web.ConfigureTestServices(FakeProvider.Replace);
         });
 
         Admin = await SignInAsync(AdminEmail, Password);
@@ -92,6 +94,7 @@ public sealed class AppFixture : IAsyncLifetime
         _worker.Dispose();
         await _app.DisposeAsync();
         await _db.DisposeAsync();
+        Directory.Delete(_secrets, true);
     }
 
     public HttpClient Anonymous()
@@ -121,6 +124,14 @@ public sealed class AppFixture : IAsyncLifetime
 
     public static async Task<JsonElement> JsonAsync(HttpClient client, string url) =>
         await client.GetFromJsonAsync<JsonElement>(url);
+
+    /// <summary>Picks people from the list by email, the way the page does.</summary>
+    public static async Task AddMembersAsync(HttpClient owner, string? chatId, params string[] emails)
+    {
+        var userIds = (await JsonAsync(owner, "/api/people")).EnumerateArray()
+            .Where(p => emails.Contains(p.GetProperty("email").GetString())).Select(p => p.GetProperty("id").GetString()).ToList();
+        (await owner.PostAsJsonAsync($"/api/chats/{chatId}/members", new { userIds })).EnsureSuccessStatusCode();
+    }
 
     /// <summary>A chat owned by Owner, holding one document that has finished embedding.</summary>
     public async Task<string> CreateChatAsync(string fileName, string text)

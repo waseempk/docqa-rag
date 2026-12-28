@@ -22,25 +22,33 @@ public class ChatMemberRow
 
 public enum DocumentStatus { Pending, Ready, Failed }
 
-public class ChatDocumentRow
+/// <summary>A document in the shared repository. Chats use it through ChatDocumentRow.</summary>
+public class LibraryDocumentRow
 {
     public Guid Id { get; set; }
-    public Guid ChatId { get; set; }
+    public required string UploadedById { get; set; }
     public required string FileName { get; set; }
     public long Size { get; set; }
     public required byte[] Content { get; set; }
     public DocumentStatus Status { get; set; }
     public string? Error { get; set; }
     public int ChunkCount { get; set; }
+    public string? EmbeddingModel { get; set; }   // what made the vectors, see IAiModels
     public int Attempts { get; set; }
     public DateTimeOffset? LockedUntil { get; set; }   // a worker has it, or it is waiting for a retry
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public class ChatChunkRow
+/// <summary>Says that a chat uses a document. Every search goes through this.</summary>
+public class ChatDocumentRow
+{
+    public Guid ChatId { get; set; }
+    public Guid DocumentId { get; set; }
+}
+
+public class LibraryChunkRow
 {
     public long Id { get; set; }
-    public Guid ChatId { get; set; }      // every search filters on this
     public Guid DocumentId { get; set; }
     public int Index { get; set; }
     public int? Page { get; set; }
@@ -50,10 +58,9 @@ public class ChatChunkRow
 }
 
 /// <summary>A picture or chart from a document, as shown next to an answer.</summary>
-public class ChatFigureRow
+public class LibraryFigureRow
 {
     public Guid Id { get; set; }
-    public Guid ChatId { get; set; }
     public Guid DocumentId { get; set; }
     public required string MediaType { get; set; }
     public required byte[] Content { get; set; }

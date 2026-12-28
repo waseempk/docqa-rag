@@ -11,7 +11,7 @@ namespace DocQa.Api.Controllers;
 [ApiController]
 [Route("api/admin/users")]
 [Authorize(Policy = Policies.Admin)]
-public class UsersController(UserManager<AppUser> users, AuditLog audit) : ControllerBase
+public class UsersController(UserManager<AppUser> users, UserAccounts accounts, DocQaDbContext db, AuditLog audit) : ControllerBase
 {
     internal static UserDto ToDto(AppUser u) =>
         new(u.Id, u.Email!, u.DisplayName, u.IsAdmin, u.CanCreateChats, u.IsActive, u.MustChangePassword);
@@ -23,23 +23,16 @@ public class UsersController(UserManager<AppUser> users, AuditLog audit) : Contr
     [HttpPost]
     public async Task<IActionResult> Create(CreateUserRequest request)
     {
-        var user = new AppUser
-        {
-            UserName = request.Email,
-            Email = request.Email,
-            DisplayName = request.DisplayName.Trim(),
-            IsAdmin = request.IsAdmin,
-            CanCreateChats = request.CanCreateChats,
-            MustChangePassword = true
-        };
-
-        var result = await users.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-            return Failed(result);
-
-        await audit.WriteAsync(User, $"created user ({Access(user)})", user.Email!);
-        return Ok(ToDto(user));
+        var (user, refusal) = await accounts.CreateAsync(User, request.Email, request.DisplayName, request.Password,
+            request.IsAdmin, request.CanCreateChats);
+        return refusal is null ? Ok(ToDto(user!)) : Problem(refusal.Reason, statusCode: refusal.StatusCode);
     }
+
+    /// <summary>The chats someone is in, for the warning before they are disabled.</summary>
+    [HttpGet("{id}/chats")]
+    public async Task<IEnumerable<UserChatDto>> Chats(string id, CancellationToken ct) =>
+        await db.Chats.Where(c => c.Members.Any(m => m.UserId == id)).OrderBy(c => c.Name)
+            .Select(c => new UserChatDto(c.Name, c.OwnerId == id)).ToListAsync(ct);
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, UpdateUserRequest request)
@@ -79,15 +72,11 @@ public class UsersController(UserManager<AppUser> users, AuditLog audit) : Contr
         if (permissionsChanged && id != users.GetUserId(User))
             await users.UpdateSecurityStampAsync(user);
         if (permissionsChanged)
-            await audit.WriteAsync(User, $"changed access to: {Access(user)}", user.Email!);
+            await audit.WriteAsync(User, $"changed access to: {UserAccounts.Access(user)}", user.Email!);
 
         return Ok(ToDto(user));
     }
 
-    private static string Access(AppUser u) => string.Join(", ",
-        new[] { u.IsActive ? "active" : "disabled", u.IsAdmin ? "admin" : null, u.CanCreateChats ? "can create chats" : "chat only" }
-            .Where(x => x is not null));
-
     private ObjectResult Failed(IdentityResult result) =>
-        Problem(string.Join(" ", result.Errors.Select(e => e.Description).Distinct()), statusCode: 400);
+        Problem(UserAccounts.ReasonOf(result), statusCode: 400);
 }

@@ -9,8 +9,15 @@ namespace DocQa.Infrastructure.AI;
 public interface IAiProvider
 {
     string Name { get; }
+    bool NeedsKey { get; }
+    bool HasEmbeddings { get; }
 
-    IChatClient CreateChatClient(AiModelOptions options, string apiKey);
+    /// <summary>For one attempt at one call. A local model may first have to be loaded into memory.</summary>
+    TimeSpan Timeout { get; }
 
-    IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(AiModelOptions options, string apiKey);
+    IChatClient CreateChatClient(AiConnection connection, string model);
+    IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(AiConnection connection, string model);
+
+    /// <summary>Free of charge, so it also serves to check a key or an address.</summary>
+    Task<IReadOnlyList<string>> ListModelsAsync(AiConnection connection, CancellationToken ct);
 }

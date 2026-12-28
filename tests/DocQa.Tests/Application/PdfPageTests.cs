@@ -6,6 +6,19 @@ namespace DocQa.Tests.Application;
 public class PdfPageTests
 {
     [Fact]
+    public void A_heading_stored_after_its_text_is_read_first_and_columns_stay_together()
+    {
+        static string At(int x, int y, string text) => $"BT /F1 12 Tf {x} {y} Td ({text}) Tj ET\n";
+
+        var page = Assert.Single(FileReader.Read(".pdf", FigureTests.OnePagePdf(   // it starts with "Some text" at the top
+            At(60, 600, "left one") + At(60, 580, "left two") + At(300, 600, "right one") + At(300, 580, "right two")
+            + At(60, 640, "The heading"))).Pages);
+
+        Assert.Equal(["Some text", "The heading", "left one", "left two", "right one", "right two"],
+            page.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public void Each_pdf_page_keeps_its_page_number()
     {
         var pages = FileReader.Read(".pdf", TwoPagePdf("First page", "Second page")).Pages;

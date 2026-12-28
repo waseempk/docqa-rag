@@ -10,6 +10,14 @@ public record ChangePasswordRequest(
     [Required, StringLength(100)] string CurrentPassword,
     [Required, StringLength(100, MinimumLength = 12)] string NewPassword);
 
+/// <summary>Created from inside a chat, so without any rights beyond asking questions.</summary>
+public record NewMemberRequest(
+    [Required, EmailAddress, StringLength(256)] string Email,
+    [Required, StringLength(100)] string DisplayName,
+    [Required, StringLength(100, MinimumLength = 12)] string Password);
+
+public record UserChatDto(string Name, bool IsOwner);
+
 public record AuditDto(DateTimeOffset At, string Actor, string Action, string Target);
 
 public record CreateUserRequest(

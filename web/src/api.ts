@@ -75,10 +75,21 @@ export type ChatSummary = { id: string; name: string; isOwner: boolean }
 export type Member = { id: string; email: string; displayName: string; isOwner: boolean; canOwn: boolean }
 export type StrandedChat = { id: string; name: string; owner: string; members: Member[] }
 export type AuditEntry = { at: string; actor: string; action: string; target: string }
+export type Doc = { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; figureCount: number }
+/** A document in the shared repository. */
+export type LibraryDoc = Doc & { uploadedBy: string; chatCount: number; canDelete: boolean }
+export type Person = { id: string; email: string; displayName: string }
 export type ChatDetails = {
   id: string
   name: string
   canManage: boolean
-  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; figureCount: number }[]
+  documents: Doc[]
   members: Member[]
 }
+export type AiConnection = { provider: string; hasKey: boolean; keyHint: string | null; keyFromServer: boolean; endpoint: string | null; isReady: boolean; inUse: boolean; hasEmbeddings: boolean }
+/** Prices are in US dollars per million tokens. */
+export type AiModel = { provider: string; model: string; priceIn: number; priceOut: number }
+export type AiSettings = { connections: AiConnection[]; chat: AiModel; embeddings: AiModel; documentsToRefresh: number }
+export type AiModelOption = { id: string; priceIn: number | null; priceOut: number | null }
+export type UsageRow = { bucket: string; key: string; provider: string; model: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number }
+export type Usage = { hourly: boolean; since: string | null; names: Record<string, string>; rows: UsageRow[] }

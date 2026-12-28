@@ -74,7 +74,7 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var id = await app.CreateChatAsync("daily.txt", "Daily text");
         var user = await app.CreateUserAsync("curious@test.local", canCreateChats: false);
-        (await app.Owner.PostAsJsonAsync($"/api/chats/{id}/members", new { email = "curious@test.local" })).EnsureSuccessStatusCode();
+        await AppFixture.AddMembersAsync(app.Owner, id, "curious@test.local");
 
         // At the same moment, so a check that counts first and adds later would let too many through.
         var answers = await Task.WhenAll(Enumerable.Range(0, 8)
@@ -88,18 +88,18 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
-    public async Task Storage_is_limited_per_owner_across_chats()
+    public async Task Storage_is_limited_per_uploader_across_chats()
     {
         var user = await app.CreateUserAsync("hoarder@test.local", canCreateChats: true);
-        async Task<HttpStatusCode> Upload()
+        async Task<HttpStatusCode> Upload(string name)
         {
             var chat = await (await user.PostAsJsonAsync("/api/chats", new { name = "x" })).Content.ReadFromJsonAsync<JsonElement>();
-            var form = new MultipartFormDataContent { { new ByteArrayContent(new byte[600 * 1024]), "file", "big.txt" } };
+            var form = new MultipartFormDataContent { { new ByteArrayContent(new byte[600 * 1024]), "file", name } };
             return (await user.PostAsync($"/api/chats/{chat.GetProperty("id").GetString()}/documents", form)).StatusCode;
         }
 
-        Assert.Equal(HttpStatusCode.Accepted, await Upload());     // 0.6 MB of the 1 MB used in these tests
-        Assert.Equal(HttpStatusCode.BadRequest, await Upload());
+        Assert.Equal(HttpStatusCode.Accepted, await Upload("big.txt"));     // 0.6 MB of the 1 MB used in these tests
+        Assert.Equal(HttpStatusCode.BadRequest, await Upload("big too.txt"));
     }
 
     // --- owners
@@ -109,8 +109,7 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var id = await app.CreateChatAsync("handover.txt", "Text");
         var next = await app.CreateUserAsync("next@test.local", canCreateChats: true);
-        foreach (var email in new[] { "next@test.local", "member@test.local" })
-            (await app.Owner.PostAsJsonAsync($"/api/chats/{id}/members", new { email })).EnsureSuccessStatusCode();
+        await AppFixture.AddMembersAsync(app.Owner, id, "next@test.local", "member@test.local");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Member.PutAsJsonAsync($"/api/chats/{id}", new { name = "Mine" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await next.PutAsJsonAsync($"/api/chats/{id}/owner", new { userId = await IdOf(next) })).StatusCode);
@@ -131,7 +130,7 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
         var leaver = await app.CreateUserAsync("leaving-owner@test.local", canCreateChats: true);
         var chat = await (await leaver.PostAsJsonAsync("/api/chats", new { name = "Stranded" })).Content.ReadFromJsonAsync<JsonElement>();
         var url = $"/api/admin/stranded-chats/{chat.GetProperty("id").GetString()}/owner";
-        (await leaver.PostAsJsonAsync($"/api/chats/{chat.GetProperty("id").GetString()}/members", new { email = "owner@test.local" })).EnsureSuccessStatusCode();
+        await AppFixture.AddMembersAsync(leaver, chat.GetProperty("id").GetString(), "owner@test.local");
         var ownerId = await IdOf(app.Owner);
 
         Assert.Equal(HttpStatusCode.NotFound, (await app.Admin.PutAsJsonAsync(url, new { userId = ownerId })).StatusCode);
@@ -196,11 +195,5 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
 
         Assert.True(Assert.Single(results, r => r is not null) > 5000);
         Assert.DoesNotContain(await tickets.DraftsAsync(), d => d.Id == draft);
-    }
-
-    private sealed class Factory(string connection) : IDbContextFactory<DocQaDbContext>
-    {
-        public DocQaDbContext CreateDbContext() =>
-            new(new DbContextOptionsBuilder<DocQaDbContext>().UseNpgsql(connection, n => n.UseVector()).Options);
     }
 }

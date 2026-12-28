@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type ChatSummary, type Conversation, type User } from './api'
 import ChatPage from './ChatPage'
+import Dialog, { type DialogRequest } from './Dialog'
 import Menu from './Menu'
 
 export default function Chats({ me }: { me: User }) {
@@ -13,6 +14,7 @@ export default function Chats({ me }: { me: User }) {
   const [listOpen, setListOpen] = useState(true) // only matters on a phone, where the list and the chat take turns
   const [name, setName] = useState('')
   const [naming, setNaming] = useState(false)
+  const [dialog, setDialog] = useState<DialogRequest | null>(null)
   const [error, setError] = useState('')
   const canCreate = me.canCreateChats || me.isAdmin
 
@@ -40,31 +42,50 @@ export default function Chats({ me }: { me: User }) {
     setVersion(v => v + 1)
   }
 
-  async function change(action: () => Promise<unknown>) {
-    setError('')
-    try {
-      await action()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-    setVersion(v => v + 1)
-  }
-
-  function renameConversation(c: Conversation) {
-    const newName = window.prompt('New name for this conversation', c.name)?.trim()
-    if (newName) change(async () => {
+  const renameConversation = (c: Conversation) => setDialog({
+    title: 'Rename conversation',
+    name: c.name,
+    action: 'Rename',
+    onConfirm: async newName => {
       await api('PUT', `/api/chats/${selected}/conversations/${c.id}`, { name: newName })
       setCurrent(now => now?.id === c.id ? { ...now, name: newName } : now)
-    })
-  }
+      setVersion(v => v + 1)
+    },
+  })
 
-  function deleteConversation(c: Conversation) {
-    if (!window.confirm(`Delete the conversation "${c.name}"? This can't be undone.`)) return
-    change(async () => {
+  const deleteConversation = (c: Conversation) => setDialog({
+    title: `Delete "${c.name}"?`,
+    text: "Its questions and answers are deleted. This can't be undone.",
+    action: 'Delete',
+    danger: true,
+    onConfirm: async () => {
       await api('DELETE', `/api/chats/${selected}/conversations/${c.id}`)
       if (current?.id === c.id) { setCurrent(null); setThreadKey(k => k + 1) }
-    })
-  }
+      setVersion(v => v + 1)
+    },
+  })
+
+  const renameChat = (c: ChatSummary) => setDialog({
+    title: 'Rename chat',
+    name: c.name,
+    action: 'Rename',
+    onConfirm: async newName => {
+      await api('PUT', `/api/chats/${c.id}`, { name: newName })
+      await load()
+    },
+  })
+
+  const deleteChat = (c: ChatSummary) => setDialog({
+    title: `Delete "${c.name}"?`,
+    text: "Every member's conversations are deleted too. The documents stay in the repository. This can't be undone.",
+    action: 'Delete',
+    danger: true,
+    onConfirm: async () => {
+      await api('DELETE', `/api/chats/${c.id}`)
+      if (selected === c.id) { setSelected(null); setListOpen(true) }
+      await load()
+    },
+  })
 
   async function create(event: FormEvent) {
     event.preventDefault()
@@ -100,14 +121,27 @@ export default function Chats({ me }: { me: User }) {
         <ul className="chat-list">
           {chats.map(c => (
             <li key={c.id}>
-              <button className="chat-item" aria-current={c.id === selected ? 'true' : undefined} onClick={() => open(c.id, null)}>{c.name}</button>
+              <div className="item-row">
+                <button className="chat-item" aria-current={c.id === selected ? 'true' : undefined} onClick={() => open(c.id, null)}>{c.name}</button>
+                {c.isOwner && canCreate && (
+                  <Menu
+                    plain
+                    label={`Options for ${c.name}`}
+                    button="⋯"
+                    items={[
+                      { label: 'Rename', onSelect: () => renameChat(c) },
+                      { label: 'Delete', onSelect: () => deleteChat(c), danger: true },
+                    ]}
+                  />
+                )}
+              </div>
               {c.id === selected && (
                 <ul className="conversations" aria-label={`Your conversations in ${c.name}`}>
-                  <li>
+                  <li className="item-row">
                     <button className="chat-item" aria-current={current === null ? 'true' : undefined} onClick={() => open(c.id, null)}>+ New conversation</button>
                   </li>
                   {conversations.map(v => (
-                    <li key={v.id}>
+                    <li key={v.id} className="item-row">
                       <button className="chat-item" title={v.name} aria-current={v.id === current?.id ? 'true' : undefined} onClick={() => open(c.id, v)}>{v.name}</button>
                       <Menu
                         plain
@@ -132,17 +166,18 @@ export default function Chats({ me }: { me: User }) {
         <ChatPage
           key={selected}
           chatId={selected}
+          name={chats.find(c => c.id === selected)?.name ?? ''}
           me={me}
           conversation={current}
           threadKey={threadKey}
           onSaved={saved}
           onBack={() => setListOpen(true)}
-          onRenamed={load}
-          onDeleted={() => { setSelected(null); setListOpen(true); load() }}
+          onOwnerChanged={load}
         />
       ) : (
         <section className="placeholder muted">Choose a chat on the left.</section>
       )}
+      {dialog && <Dialog request={dialog} onClose={() => setDialog(null)} />}
     </div>
   )
 }

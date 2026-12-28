@@ -8,7 +8,7 @@ public class PermissionTests(AppFixture app) : IClassFixture<AppFixture>
     private async Task<string> ChatWithMemberAsync(string fileName, string text)
     {
         var id = await app.CreateChatAsync(fileName, text);
-        (await app.Owner.PostAsJsonAsync($"/api/chats/{id}/members", new { email = "member@test.local" })).EnsureSuccessStatusCode();
+        await AppFixture.AddMembersAsync(app.Owner, id, "member@test.local");
         return id;
     }
 
@@ -85,6 +85,32 @@ public class PermissionTests(AppFixture app) : IClassFixture<AppFixture>
         (await app.Owner.DeleteAsync($"/api/chats/{id}/members/{memberId}")).EnsureSuccessStatusCode();
 
         Assert.Equal(HttpStatusCode.NotFound, (await app.Member.GetAsync($"/api/chats/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_user_created_in_a_chat_can_only_ask_and_can_be_added_to_other_chats()
+    {
+        var id = await app.CreateChatAsync("welcome.txt", "Welcome text");
+        var url = $"/api/chats/{id}/members/new";
+        // The extra fields are an attempt to get more rights. They must be ignored.
+        var person = new { email = "fresh@test.local", displayName = "Fresh", password = "chosen-by-the-owner", isAdmin = true, canCreateChats = true };
+
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Member.PostAsJsonAsync(url, person)).StatusCode);   // not in this chat
+        await AppFixture.AddMembersAsync(app.Owner, id, "member@test.local");
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Member.PostAsJsonAsync(url, person)).StatusCode);
+
+        (await app.Owner.PostAsJsonAsync(url, person)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Owner.PostAsJsonAsync(url, person)).StatusCode);
+
+        var user = (await AppFixture.JsonAsync(app.Admin, "/api/admin/users")).EnumerateArray()
+            .Single(u => u.GetProperty("email").GetString() == "fresh@test.local");
+        Assert.Equal((false, false, true), (user.GetProperty("isAdmin").GetBoolean(), user.GetProperty("canCreateChats").GetBoolean(),
+            user.GetProperty("mustChangePassword").GetBoolean()));
+        Assert.Contains("fresh@test.local", (await AppFixture.JsonAsync(app.Owner, "/api/people")).ToString());   // to choose in other chats
+
+        var chats = $"/api/admin/users/{user.GetProperty("id").GetString()}/chats";
+        Assert.Contains("welcome.txt", (await AppFixture.JsonAsync(app.Admin, chats)).ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Owner.GetAsync(chats)).StatusCode);
     }
 
     [Fact]

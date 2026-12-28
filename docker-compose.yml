@@ -2,6 +2,8 @@
 x-locked-down: &locked-down
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  # So that a model server on this computer can be reached, on Linux too
+  extra_hosts: ["host.docker.internal:host-gateway"]
 
 services:
   db:
@@ -42,7 +44,11 @@ services:
       migrate: { condition: service_completed_successfully }
     environment:
       ConnectionStrings__Postgres: *app-db
-      OpenAI__ApiKey: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+      Secrets__KeysPath: /secrets
+      Secrets__ReadOnly: "true"
+    volumes:
+      - secrets:/secrets:ro
 
   app:
     <<: *locked-down
@@ -52,16 +58,18 @@ services:
       migrate: { condition: service_completed_successfully }
     environment:
       ConnectionStrings__Postgres: *app-db
-      OpenAI__ApiKey: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
       Api__Key: ${API_KEY:?Set API_KEY in .env}
       Api__SupportKey: ${API_SUPPORT_KEY:?Set API_SUPPORT_KEY in .env}
       Admin__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
       Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       DataProtection__KeysPath: /keys
+      Secrets__KeysPath: /secrets
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - keys:/keys
+      - secrets:/secrets
 
   # One copy of the database a day. Copy the files to another machine too: this volume is lost with the server.
   backup:
@@ -82,4 +90,5 @@ services:
 volumes:
   pgdata:
   keys:
+  secrets:   # opens the API keys stored in the database. Without it they have to be entered again
   backups:
