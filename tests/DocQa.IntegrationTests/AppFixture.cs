@@ -1,10 +1,15 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using DocQa.Infrastructure.Data;
+using DocQa.Worker;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace DocQa.IntegrationTests;
@@ -13,10 +18,16 @@ namespace DocQa.IntegrationTests;
 public sealed class AppFixture : IAsyncLifetime
 {
     private const string AdminEmail = "admin@test.local";
-    private const string Password = "integration-test-password";
+    public const string Password = "integration-test-password";
+    public const string SupportKey = "test-support-key";
 
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
     private WebApplicationFactory<Program> _app = null!;
+    private IHost _worker = null!;
+
+    /// <summary>The limited account, the same one the app and the worker use.</summary>
+    public string AppConnection { get; private set; } = null!;
+    public string AdminConnection => _db.GetConnectionString();
 
     public HttpClient Admin { get; private set; } = null!;
     public HttpClient Owner { get; private set; } = null!;
@@ -26,14 +37,39 @@ public sealed class AppFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
+        AppConnection = new NpgsqlConnectionStringBuilder(AdminConnection)
+        {
+            Username = "docqa_app", Password = "it's a \"test\" password"   // quotes, to prove they are escaped
+        }.ConnectionString;
+        await DatabaseSetup.RunAsync(AdminConnection, AppConnection);
+        await DatabaseSetup.RunAsync(AdminConnection, AppConnection);   // every start runs it again
+
+        var worker = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Testing" });
+        worker.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Postgres"] = AppConnection,
+            ["OpenAI:ApiKey"] = "not-a-real-key",
+            ["Ai:Chat:Provider"] = "OpenAI", ["Ai:Chat:Model"] = "fake",
+            ["Ai:Embeddings:Provider"] = "OpenAI", ["Ai:Embeddings:Model"] = "fake",
+            ["Rag:Chunking:Size"] = "600", ["Rag:Chunking:Overlap"] = "100"
+        });
+        worker.Services.AddIngestion(worker.Configuration);
+        worker.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, FakeEmbeddings>();
+        _worker = worker.Build();
+        await _worker.StartAsync();
 
         _app = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
             web.UseEnvironment("Testing");   // so your user secrets are not loaded
-            web.UseSetting("ConnectionStrings:Postgres", _db.GetConnectionString());
+            web.UseSetting("ConnectionStrings:Postgres", AppConnection);
             web.UseSetting("OpenAI:ApiKey", "not-a-real-key");
             web.UseSetting("Api:Key", "test-service-key");
-            web.UseSetting("Api:SupportKey", "test-support-key");
+            web.UseSetting("Api:SupportKey", SupportKey);
+            web.UseSetting("RateLimit:LoginPerMinute", "1000");   // all tests share one address
+            web.UseSetting("RateLimit:AskPerMinute", "1000");
+            web.UseSetting("Limits:ChatsPerUser", "30");
+            web.UseSetting("Limits:StorageMbPerUser", "1");
+            web.UseSetting("Limits:QuestionsPerDay", "5");
             web.UseSetting("Admin:Email", AdminEmail);
             web.UseSetting("Admin:Password", Password);
             web.ConfigureTestServices(services =>
@@ -51,6 +87,8 @@ public sealed class AppFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        await _worker.StopAsync();
+        _worker.Dispose();
         await _app.DisposeAsync();
         await _db.DisposeAsync();
     }
@@ -71,9 +109,13 @@ public sealed class AppFixture : IAsyncLifetime
 
     public async Task<HttpClient> CreateUserAsync(string email, bool canCreateChats)
     {
+        const string chosenByAdmin = "chosen-by-the-admin";
         (await Admin.PostAsJsonAsync("/api/admin/users",
-            new { email, displayName = email, password = Password, isAdmin = false, canCreateChats })).EnsureSuccessStatusCode();
-        return await SignInAsync(email);
+            new { email, displayName = email, password = chosenByAdmin, isAdmin = false, canCreateChats })).EnsureSuccessStatusCode();
+        var client = await SignInAsync(email, chosenByAdmin);
+        (await client.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = chosenByAdmin, newPassword = Password })).EnsureSuccessStatusCode();
+        return client;
     }
 
     public static async Task<JsonElement> JsonAsync(HttpClient client, string url) =>
@@ -92,9 +134,12 @@ public sealed class AppFixture : IAsyncLifetime
         for (var i = 0; i < 100; i++)
         {
             var chat = await JsonAsync(Owner, $"/api/chats/{id}");
-            if (chat.GetProperty("documents")[0].GetProperty("status").GetString() == "Ready")
+            var status = chat.GetProperty("documents")[0].GetProperty("status").GetString();
+            if (status == "Ready")
                 return id;
-            await Task.Delay(100);
+            if (status == "Failed")
+                throw new InvalidOperationException("The document failed: " + chat);
+            await Task.Delay(200);
         }
         throw new TimeoutException("The document was not embedded.");
     }

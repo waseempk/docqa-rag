@@ -1,8 +1,12 @@
 # Keep secrets, Git history and local build output out of the image
-.env
+**/.env
 .git
+.vs
+.venv
 **/bin
 **/obj
 web/node_modules
 web/dist
+evals
 python
+tests

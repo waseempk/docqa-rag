@@ -1,0 +1,27 @@
+# For a real server: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Caddy gets and renews the certificate for SITE_ADDRESS, which must point at this server.
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_ADDRESS:?Set SITE_ADDRESS in .env, for example docqa.example.com} --to app:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+    networks: [proxy]
+    depends_on: [app]
+
+  app:
+    ports: !reset []        # only reachable through the proxy
+    environment:
+      Proxy__Network: 172.30.0.0/24
+      AllowedHosts: ${SITE_ADDRESS}
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    ipam:
+      config: [{ subnet: 172.30.0.0/24 }]
+
+volumes:
+  caddy:

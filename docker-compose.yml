@@ -1,6 +1,12 @@
+# Applied to the containers that run our code.
+x-locked-down: &locked-down
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   db:
     image: pgvector/pgvector:pg17
+    restart: unless-stopped
     environment:
       POSTGRES_DB: docqa
       POSTGRES_USER: docqa
@@ -10,28 +16,70 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U docqa -d docqa"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U docqa -d docqa"]
       interval: 5s
       retries: 20
 
-  app:
-    build: .
+  # Runs once: updates the tables and creates the limited account. Only this one and "backup" get the admin password.
+  migrate:
+    <<: *locked-down
+    build: { context: ., target: worker }
+    command: ["migrate"]
     depends_on:
-      db:
-        condition: service_healthy
+      db: { condition: service_healthy }
     environment:
-      ConnectionStrings__Postgres: Host=db;Database=docqa;Username=docqa;Password=${POSTGRES_PASSWORD}
-      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
-      Api__Key: ${API_KEY:-}
-      Api__SupportKey: ${API_SUPPORT_KEY:-}
-      Admin__Email: ${ADMIN_EMAIL:-}
-      Admin__Password: ${ADMIN_PASSWORD:-}
+      ConnectionStrings__PostgresAdmin: Host=db;Database=docqa;Username=docqa;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
+      ConnectionStrings__Postgres: &app-db Host=db;Database=docqa;Username=docqa_app;Password=${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env};GSS Encryption Mode=Disable
+
+  # Reads and embeds uploaded files. Not reachable from the network.
+  worker:
+    <<: *locked-down
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    mem_limit: 1g
+    pids_limit: 200
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      ConnectionStrings__Postgres: *app-db
+      OpenAI__ApiKey: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+
+  app:
+    <<: *locked-down
+    build: { context: ., target: app }
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      ConnectionStrings__Postgres: *app-db
+      OpenAI__ApiKey: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+      Api__Key: ${API_KEY:?Set API_KEY in .env}
+      Api__SupportKey: ${API_SUPPORT_KEY:?Set API_SUPPORT_KEY in .env}
+      Admin__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       DataProtection__KeysPath: /keys
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - keys:/keys
 
+  # One copy of the database a day. Copy the files to another machine too: this volume is lost with the server.
+  backup:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      PGHOST: db
+      PGUSER: docqa
+      PGDATABASE: docqa
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["bash", "/backup.sh"]
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - backups:/backups
+
 volumes:
   pgdata:
   keys:
+  backups:

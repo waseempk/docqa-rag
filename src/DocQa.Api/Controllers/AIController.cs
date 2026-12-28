@@ -1,17 +1,22 @@
-﻿using DocQa.Api.Contracts;
+using DocQa.Api.Contracts;
+using DocQa.Api.Extensions;
+using DocQa.Application.Rag;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.AI;
 
 namespace DocQa.Api.Controllers;
 
 [ApiController]
 public class AiController(
-    IChatClient chat
+    IChatClient chat,
+    RagOptions options
     ) : ControllerBase
 {
     
     // 1. Streams the answer back token by token as plain text.
     [HttpPost("/stream")]
+    [EnableRateLimiting(RateLimitPolicies.Ask)]
     public async Task Stream([FromBody] ChatRequest req, CancellationToken ct)
     {
         Response.ContentType = "text/plain; charset=utf-8";
@@ -22,7 +27,8 @@ public class AiController(
             new(ChatRole.User, req.Message)
         };
 
-        await foreach (var update in chat.GetStreamingResponseAsync(messages, cancellationToken: ct))
+        var limits = new ChatOptions { MaxOutputTokens = options.MaxOutputTokens };
+        await foreach (var update in chat.GetStreamingResponseAsync(messages, limits, ct))
         {
             await Response.WriteAsync(update.Text, ct);
             await Response.Body.FlushAsync(ct);

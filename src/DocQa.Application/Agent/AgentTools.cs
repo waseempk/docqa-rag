@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using DocQa.Application.Rag;
 using Microsoft.Extensions.Logging;
 
@@ -31,7 +31,7 @@ public class AgentTools(
     }
 
     [Description("Prepares a support ticket draft for a person to approve. Call this only when the user explicitly asks for a ticket.")]
-    public string CreateTicket(
+    public async Task<string> CreateTicket(
         [Description("Short summary of the issue, 5 to 200 characters")] string summary,
         [Description("Priority: low, medium or high")] string priority)
     {
@@ -42,7 +42,7 @@ public class AgentTools(
         if (string.IsNullOrWhiteSpace(summary) || summary.Trim().Length is < 5 or > 200)
             return "Invalid summary. It must be 5 to 200 characters.";
 
-        var id = tickets.CreateDraft(summary.Trim(), priority.ToLowerInvariant());
+        var id = await tickets.CreateDraftAsync(summary.Trim(), priority.ToLowerInvariant());
         log.LogWarning("tool CreateTicket draft={Id} priority={Priority} summary={Summary}", id, priority, summary);
 
         return $"Draft {id} prepared. It is waiting for a person to approve it. The ticket does not exist yet.";

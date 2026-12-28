@@ -4,7 +4,13 @@ namespace DocQa.Api.Contracts;
 
 public record LoginRequest([Required] string Email, [Required] string Password);
 
-public record UserDto(string Id, string Email, string DisplayName, bool IsAdmin, bool CanCreateChats, bool IsActive);
+public record UserDto(string Id, string Email, string DisplayName, bool IsAdmin, bool CanCreateChats, bool IsActive, bool MustChangePassword);
+
+public record ChangePasswordRequest(
+    [Required, StringLength(100)] string CurrentPassword,
+    [Required, StringLength(100, MinimumLength = 12)] string NewPassword);
+
+public record AuditDto(DateTimeOffset At, string Actor, string Action, string Target);
 
 public record CreateUserRequest(
     [Required, EmailAddress, StringLength(256)] string Email,

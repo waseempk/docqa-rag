@@ -50,6 +50,7 @@ export default function Chats({ me }: { me: User }) {
           key={selected}
           chatId={selected}
           onBack={() => setSelected(null)}
+          onRenamed={load}
           onDeleted={() => { setSelected(null); load() }}
         />
       ) : (

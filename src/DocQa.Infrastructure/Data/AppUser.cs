@@ -9,4 +9,7 @@ public class AppUser : IdentityUser
     public bool IsAdmin { get; set; }
     public bool CanCreateChats { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Set when an admin chooses the password, so only the user knows the one that lasts.</summary>
+    public bool MustChangePassword { get; set; }
 }

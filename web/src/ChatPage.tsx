@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
-import { api, type ChatDetails } from './api'
+import { api, type ChatDetails, type Member } from './api'
 import ChatThread from './ChatThread'
 
-type Props = { chatId: string; onBack: () => void; onDeleted: () => void }
+type Props = { chatId: string; onBack: () => void; onDeleted: () => void; onRenamed: () => void }
 
-export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
+export default function ChatPage({ chatId, onBack, onDeleted, onRenamed }: Props) {
   const [chat, setChat] = useState<ChatDetails | null>(null)
   const [email, setEmail] = useState('')
   const [view, setView] = useState<'chat' | 'files'>('chat')
@@ -56,6 +56,16 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
       await api('POST', `${url}/members`, { email })
       setEmail('')
     })
+  }
+
+  function rename() {
+    const name = window.prompt('New name for this chat', chat!.name)?.trim()
+    if (name) run(() => api('PUT', url, { name })).then(onRenamed)
+  }
+
+  function handOver(member: Member) {
+    if (!window.confirm(`Make ${member.displayName} the owner of "${chat!.name}"? You stay a member but can't manage it any more.`)) return
+    run(() => api('PUT', `${url}/owner`, { userId: member.id }))
   }
 
   async function remove() {
@@ -119,11 +129,14 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
                     <div className="name">{m.displayName}<span className="muted">{m.email}</span></div>
                     {m.isOwner
                       ? <span className="tag">Owner</span>
-                      : <button onClick={() => run(() => api('DELETE', `${url}/members/${m.id}`))}>Remove</button>}
+                      : <>
+                          {m.canOwn && <button onClick={() => handOver(m)}>Make owner</button>}
+                          <button onClick={() => run(() => api('DELETE', `${url}/members/${m.id}`))}>Remove</button>
+                        </>}
                   </li>
                 ))}
               </ul>
-              <p><button onClick={remove}>Delete chat</button></p>
+              <p className="actions"><button onClick={rename}>Rename chat</button><button onClick={remove}>Delete chat</button></p>
             </>
           )}
           </div>

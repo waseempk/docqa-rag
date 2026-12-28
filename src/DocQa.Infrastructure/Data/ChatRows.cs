@@ -32,6 +32,8 @@ public class ChatDocumentRow
     public DocumentStatus Status { get; set; }
     public string? Error { get; set; }
     public int ChunkCount { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }   // a worker has it, or it is waiting for a retry
     public DateTimeOffset CreatedAt { get; set; }
 }
 

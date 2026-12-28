@@ -1,3 +1,4 @@
+using DocQa.Api;
 using DocQa.Api.Auth;
 using DocQa.Api.Extensions;
 using Microsoft.AspNetCore.DataProtection;
@@ -7,22 +8,25 @@ using DocQa.Infrastructure.Chats;
 using DocQa.Infrastructure.Data;
 using DocQa.Infrastructure.AI;
 using DocQa.Infrastructure.Rag;
-using DocQa.Infrastructure.Agent;     
+using DocQa.Infrastructure.Agent;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var serviceKey = builder.Configuration["Api:Key"]
-    ?? throw new InvalidOperationException("Set Api:Key in user secrets.");
-var supportKey = builder.Configuration["Api:SupportKey"]
-    ?? throw new InvalidOperationException("Set Api:SupportKey in user secrets.");
+var serviceKey = RequiredKey("Api:Key");
+var supportKey = RequiredKey("Api:SupportKey");
 if (supportKey == serviceKey)
     throw new InvalidOperationException("Api:SupportKey must be different from Api:Key.");
 
 builder.Services.AddAi(builder.Configuration);
 builder.Services.AddRag(builder.Configuration);
 builder.Services.AddAgent();
-builder.Services.AddUserAuth();
+builder.Services.AddUserAuth(builder.Configuration);
 builder.Services.AddChats();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Limits").Get<LimitOptions>() ?? new LimitOptions());
+builder.Services.AddScoped<Limits>();
+builder.Services.AddScoped<ChatOwnership>();
+builder.Services.AddScoped<AuditLog>();
 builder.Services.AddApiRateLimiting(builder.Configuration);
 
 builder.Services.AddProblemDetails();   // errors come back as short JSON, not stack traces
@@ -32,15 +36,17 @@ builder.Services.AddControllers();
 if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
     builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+
 var app = builder.Build();
 
+app.UseProxyAndHttps();   // first, so everything after it sees the visitor's real address
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 
-await app.Services.MigrateDatabaseAsync();
+// DocQa.Worker updates the database and embeds files. This process only checks and serves.
+await app.Services.GetRequiredService<IDbContextFactory<DocQaDbContext>>().RequireUpToDateAsync();
 await app.SeedAdminAsync();
-
-await app.Services.GetRequiredService<Ingestor>()
-    .IngestFolderAsync(Path.Combine(app.Environment.ContentRootPath, "Data"));
 
 // The built React files, present in the Docker image. They are public, so they come before the key check.
 app.UseDefaultFiles();
@@ -66,3 +72,9 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// An empty key would match a request that sends no key at all, so missing and empty are both refused.
+string RequiredKey(string name) =>
+    builder.Configuration[name] is { Length: >= 16 } key
+        ? key
+        : throw new InvalidOperationException($"Set {name} to at least 16 characters.");
