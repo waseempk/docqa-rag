@@ -16,7 +16,7 @@ public class PdfFigures(byte[] content)
     private const int Cell = 8;             // points; shapes closer than this belong together
     private const int MinWidth = 90, MinHeight = 60;
     private const int MinShapes = 8;        // fewer is a line or a box around text, not a chart
-    private const int Margin = 24;          // axis labels and captions sit just outside the shapes
+    private const int Margin = 36;          // axis labels and captions sit just outside the shapes
 
     private readonly HashSet<string> _seen = [];   // a logo on every page is not a new figure each time
 

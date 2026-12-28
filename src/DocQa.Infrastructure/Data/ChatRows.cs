@@ -59,12 +59,20 @@ public class ChatFigureRow
     public required byte[] Content { get; set; }
 }
 
-// One person's private conversation inside a chat.
+/// <summary>One person's private conversation inside a chat. Everyone can have several.</summary>
+public class ConversationRow
+{
+    public Guid Id { get; set; }
+    public Guid ChatId { get; set; }
+    public required string UserId { get; set; }
+    public required string Name { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public class ChatMessageRow
 {
     public long Id { get; set; }
-    public Guid ChatId { get; set; }
-    public required string UserId { get; set; }
+    public Guid ConversationId { get; set; }
     public bool FromUser { get; set; }
     public required string Text { get; set; }
     public string? CitationsJson { get; set; }

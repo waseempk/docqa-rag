@@ -7,6 +7,7 @@ support agent with tool guardrails.
 ## Features
 - **Chats**: upload PDF, DOCX, TXT or MD (PDF citations show the page number); files are embedded in the background.
 - **Figures**: pictures and charts in PDF and DOCX files are found, described by the model so they can be searched, and shown under the answers that cite them.
+- **Conversations**: everyone can have several in each chat, private to them. A new one is named after its first question and can be renamed.
 - **Permissions**: admins manage users; some users can create chats; others can only ask.
 - **Answers**: streamed, cited, "I don't know" when the documents don't cover the question, private history.
 - **Agent API**: document search, order status and ticket drafts that a person approves.

@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
-import { api, type ChatDetails, type Member, type User } from './api'
+import { api, type ChatDetails, type Conversation, type Member, type User } from './api'
 import ChatThread from './ChatThread'
 import Menu from './Menu'
 
-type Props = { chatId: string; me: User; onBack: () => void; onDeleted: () => void; onRenamed: () => void }
+type Props = {
+  chatId: string
+  me: User
+  conversation: Conversation | null
+  threadKey: number // changes when the user opens a conversation, also when it is another new one
+  onSaved: (conversation: Conversation, stillOpen: boolean) => void
+  onBack: () => void
+  onDeleted: () => void
+  onRenamed: () => void
+}
 
-export default function ChatPage({ chatId, me, onBack, onDeleted, onRenamed }: Props) {
+export default function ChatPage({ chatId, me, conversation, threadKey, onSaved, onBack, onDeleted, onRenamed }: Props) {
   const [chat, setChat] = useState<ChatDetails | null>(null)
   const [email, setEmail] = useState('')
   const [view, setView] = useState<'chat' | 'documents' | 'members'>('chat')
-  const [cleared, setCleared] = useState(0) // a new number makes the thread load again
   const [error, setError] = useState('')
   const url = `/api/chats/${chatId}`
 
   const load = useCallback(() => api<ChatDetails>('GET', url).then(setChat, e => setError(e.message)), [url])
   useEffect(() => { load() }, [load])
+
+  useEffect(() => { setView('chat') }, [threadKey])
 
   // While something is being embedded, ask again every two seconds.
   const pending = chat?.documents.some(d => d.status === 'Pending')
@@ -65,11 +75,6 @@ export default function ChatPage({ chatId, me, onBack, onDeleted, onRenamed }: P
     if (name) run(() => api('PUT', url, { name })).then(onRenamed)
   }
 
-  function clearMine() {
-    if (!window.confirm('Clear your questions and answers in this chat? Other members keep theirs.')) return
-    run(() => api('DELETE', `${url}/messages`)).then(() => { setCleared(n => n + 1); setView('chat') })
-  }
-
   function handOver(member: Member) {
     if (!window.confirm(`Make ${member.displayName} the owner of "${chat!.name}"? You stay a member but can't manage it any more.`)) return
     run(() => api('PUT', `${url}/owner`, { userId: member.id })).then(() => setView('chat'))
@@ -97,33 +102,37 @@ export default function ChatPage({ chatId, me, onBack, onDeleted, onRenamed }: P
     <section className="panel">
       <header className="panel-head">
         <button className="quiet back" onClick={onBack} aria-label="All chats">‹</button>
-        <h1>{chat.name}</h1>
+        <div className="title">
+          <h1>{chat.name}</h1>
+          <p className="muted">{conversation?.name ?? 'New conversation'}</p>
+        </div>
         <nav aria-label="This chat">
           {tab('chat', 'Chat')}
           {tab('documents', 'Documents', chat.documents.length)}
           {chat.canManage && tab('members', 'Members', chat.members.length)}
         </nav>
-        <Menu
-          label="Options for this chat"
-          button="Options"
-          items={[
-            ...(chat.canManage ? [{ label: 'Rename chat', onSelect: rename }] : []),
-            { label: 'Clear my messages', onSelect: clearMine },
-            ...(chat.canManage ? [{ label: 'Delete chat', onSelect: remove, danger: true }] : []),
-          ]}
-        />
+        {chat.canManage && (
+          <Menu
+            label="Options for this chat"
+            button="Options"
+            items={[{ label: 'Rename chat', onSelect: rename }, { label: 'Delete chat', onSelect: remove, danger: true }]}
+          />
+        )}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
 
-      {view === 'chat' && (
+      {/* Only hidden on the other tabs, so an answer that is still arriving isn't lost. */}
+      <div className="conversation" hidden={view !== 'chat'}>
         <ChatThread
-          key={cleared}
+          key={threadKey}
           chatId={chat.id}
+          conversationId={conversation?.id ?? null}
+          onSaved={onSaved}
           me={me.displayName.charAt(0).toUpperCase()}
           ready={chat.documents.some(d => d.status === 'Ready')}
           onAddDocuments={chat.canManage ? () => setView('documents') : undefined}
         />
-      )}
+      </div>
 
       {view === 'documents' && (
         <div className="manage">

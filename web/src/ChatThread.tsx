@@ -1,22 +1,35 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Answer from './Answer'
-import { api, ask, type Message } from './api'
+import { api, ask, type Conversation, type Message } from './api'
 import Evidence from './Evidence'
 
 const suggestions = ['Summarise these documents', 'What are the key points?', 'Show me the charts and figures']
 
-type Props = { chatId: string; me: string; ready: boolean; onAddDocuments?: () => void }
+type Props = {
+  chatId: string
+  conversationId: string | null // null: a new conversation, saved with the first answer
+  onSaved: (conversation: Conversation, stillOpen: boolean) => void
+  me: string
+  ready: boolean
+  onAddDocuments?: () => void
+}
 
-export default function ChatThread({ chatId, me, ready, onAddDocuments }: Props) {
+export default function ChatThread({ chatId, conversationId, onSaved, me, ready, onAddDocuments }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
   const [streaming, setStreaming] = useState<string | null>(null) // the answer arriving now
   const [error, setError] = useState('')
   const end = useRef<HTMLDivElement>(null)
-  const url = `/api/chats/${chatId}/messages`
+  const open = useRef(true) // false once the user has moved to another conversation
   const busy = streaming !== null
 
-  useEffect(() => { api<Message[]>('GET', url).then(setMessages, e => setError(e.message)) }, [url])
+  // Only once: the parent makes a new thread for every conversation that is opened.
+  useEffect(() => {
+    open.current = true
+    if (conversationId) api<Message[]>('GET', `/api/chats/${chatId}/conversations/${conversationId}/messages`).then(setMessages, e => setError(e.message))
+    return () => { open.current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [messages, streaming])
 
   async function send(text: string) {
@@ -27,8 +40,9 @@ export default function ChatThread({ chatId, me, ready, onAddDocuments }: Props)
     setStreaming('')
     setMessages(current => [...current, { fromUser: true, text, citations: [] }])
     try {
-      const answer = await ask(chatId, text, delta => setStreaming(current => current + delta))
+      const { answer, conversation } = await ask(chatId, conversationId, text, delta => setStreaming(current => current + delta))
       setMessages(current => [...current, answer])
+      onSaved(conversation, open.current)
     } catch (e) {
       // The server saved nothing, so take the question back into the box.
       setMessages(current => current.slice(0, -1))
@@ -93,7 +107,7 @@ function Turn({ name, initial, mine, children }: { name: string; initial: string
       <span className={mine ? 'avatar' : 'logo'} aria-hidden="true">{initial}</span>
       <div className="body">
         <h2>{name}</h2>
-        {children}
+        <div className="bubble">{children}</div>
       </div>
     </article>
   )

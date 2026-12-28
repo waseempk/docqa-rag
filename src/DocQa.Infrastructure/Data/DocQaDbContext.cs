@@ -32,6 +32,7 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
     public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
     public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
     public DbSet<ChatFigureRow> ChatFigures => Set<ChatFigureRow>();
+    public DbSet<ConversationRow> Conversations => Set<ConversationRow>();
     public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
     public DbSet<TicketRow> Tickets => Set<TicketRow>();
     public DbSet<UsageRow> Usage => Set<UsageRow>();
@@ -67,12 +68,20 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             d.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        model.Entity<ConversationRow>(c =>
+        {
+            c.ToTable("chat_conversations");
+            c.Property(x => x.Name).HasMaxLength(100);
+            c.HasIndex(x => new { x.ChatId, x.UserId, x.UpdatedAt });
+            c.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+            c.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         model.Entity<ChatMessageRow>(m =>
         {
             m.ToTable("chat_messages");
-            m.HasIndex(x => new { x.ChatId, x.UserId, x.Id });
-            m.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
-            m.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            m.HasIndex(x => new { x.ConversationId, x.Id });
+            m.HasOne<ConversationRow>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<ChatChunkRow>(c =>

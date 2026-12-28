@@ -9,6 +9,7 @@ public static class ChatServiceCollectionExtensions
     {
         services.AddSingleton<IChatSearch, PgChatSearch>();
         services.AddSingleton<ChatAnswerer>();
+        services.AddSingleton<ConversationNamer>();
         return services;
     }
 }

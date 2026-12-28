@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 type Item = { label: string; onSelect: () => void; danger?: boolean }
 
 /** A button that opens a short list of actions. Closes on Escape, on a click elsewhere and after a choice. */
-export default function Menu({ button, label, header, items }: { button: ReactNode; label: string; header?: ReactNode; items: Item[] }) {
+export default function Menu({ button, label, header, items, plain }: { button: ReactNode; label: string; plain?: boolean; header?: ReactNode; items: Item[] }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -23,7 +23,7 @@ export default function Menu({ button, label, header, items }: { button: ReactNo
   return (
     <div className="menu" ref={root}>
       <button ref={trigger} className="quiet" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
-        {button}<span className="caret" aria-hidden="true" />
+        {button}{!plain && <span className="caret" aria-hidden="true" />}
       </button>
       {open && (
         <div className="menu-list">
