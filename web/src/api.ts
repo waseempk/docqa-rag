@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-export type Citation = { n: number; fileName: string }
+export type Citation = { n: number; fileName: string; page?: number | null }
 export type Message = { fromUser: boolean; text: string; citations: Citation[] }
 
 /** Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */

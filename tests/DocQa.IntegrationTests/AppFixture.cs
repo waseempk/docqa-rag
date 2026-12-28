@@ -15,7 +15,7 @@ public sealed class AppFixture : IAsyncLifetime
     private const string AdminEmail = "admin@test.local";
     private const string Password = "integration-test-password";
 
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("pgvector/pgvector:pg17").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
     private WebApplicationFactory<Program> _app = null!;
 
     public HttpClient Admin { get; private set; } = null!;

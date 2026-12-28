@@ -18,16 +18,38 @@ public class TextExtractor : ITextExtractor
     public bool Supports(string fileName) =>
         Extensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
 
-    public string Extract(string fileName, byte[] content)
+    public IReadOnlyList<PageText> Extract(string fileName, byte[] content)
     {
+        var pages = new List<PageText>();
         var text = new StringBuilder();
+        var total = 0;
+
+        void Append(string part)
+        {
+            total += part.Length;
+            if (total > MaxCharacters)
+                throw new InvalidDataException("The document has too much text.");
+            text.AppendLine(part);
+        }
+
+        // Ends the current piece. PostgreSQL text can't hold the zero character.
+        void Flush(int? page)
+        {
+            var piece = text.ToString().Replace("\0", "").Trim();
+            if (piece.Length > 0)
+                pages.Add(new PageText(page, piece));
+            text.Clear();
+        }
 
         switch (Path.GetExtension(fileName).ToLowerInvariant())
         {
             case ".pdf":
                 using (var pdf = PdfDocument.Open(content))
                     foreach (var page in pdf.GetPages())
-                        Append(text, ContentOrderTextExtractor.GetText(page));
+                    {
+                        Append(ContentOrderTextExtractor.GetText(page));
+                        Flush(page.Number);
+                    }
                 break;
 
             case ".docx":
@@ -36,23 +58,16 @@ public class TextExtractor : ITextExtractor
                 {
                     while (reader.Read())
                         if (reader.ElementType == typeof(Paragraph) && reader.IsStartElement)
-                            Append(text, ((Paragraph)reader.LoadCurrentElement()!).InnerText);
+                            Append(((Paragraph)reader.LoadCurrentElement()!).InnerText);
                 }
                 break;
 
             default:
-                Append(text, new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content).TrimStart('\uFEFF'));
+                Append(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content).TrimStart('\uFEFF'));
                 break;
         }
 
-        // PostgreSQL text can't hold the zero character.
-        return text.ToString().Replace("\0", "").Trim();
-    }
-
-    private static void Append(StringBuilder text, string part)
-    {
-        if (text.Length + part.Length > MaxCharacters)
-            throw new InvalidDataException("The document has too much text.");
-        text.AppendLine(part);
+        Flush(null);   // formats without pages arrive here in one piece
+        return pages;
     }
 }

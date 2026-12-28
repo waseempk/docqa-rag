@@ -27,18 +27,18 @@ export default function Chats({ me }: { me: User }) {
 
   return (
     <div className={selected ? 'chats has-selection' : 'chats'}>
-      <aside className="card">
+      <aside className="sidebar">
         {canCreate && (
           <form onSubmit={create}>
             <input aria-label="New chat name" placeholder="New chat name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
-            <button className="primary">New chat</button>
+            <button className="primary">+ New chat</button>
           </form>
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <ul className="chat-list">
           {chats.map(c => (
             <li key={c.id}>
-              <button className={c.id === selected ? 'link active' : 'link'} onClick={() => setSelected(c.id)}>{c.name}</button>
+              <button className={c.id === selected ? 'chat-item active' : 'chat-item'} onClick={() => setSelected(c.id)}>{c.name}</button>
             </li>
           ))}
         </ul>
@@ -53,7 +53,7 @@ export default function Chats({ me }: { me: User }) {
           onDeleted={() => { setSelected(null); load() }}
         />
       ) : (
-        <section className="card placeholder muted">Choose a chat.</section>
+        <section className="placeholder muted">Choose a chat to start.</section>
       )}
     </div>
   )

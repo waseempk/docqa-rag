@@ -1,5 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ask, type Message } from './api'
+import Answer from './Answer'
+import { api, ask, type Citation, type Message } from './api'
+
+const suggestions = ['Summarise these documents', 'What are the key points?', 'List any dates or deadlines']
+
+/** One line per file and page, with the citation numbers that point there. */
+function groupSources(citations: Citation[]) {
+  const groups = new Map<string, { fileName: string; page?: number | null; numbers: number[] }>()
+  for (const c of citations) {
+    const key = `${c.fileName}|${c.page ?? ''}`
+    const group = groups.get(key) ?? { fileName: c.fileName, page: c.page, numbers: [] }
+    group.numbers.push(c.n)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
 
 export default function ChatThread({ chatId, ready }: { chatId: string; ready: boolean }) {
   const [messages, setMessages] = useState<Message[]>([])
@@ -13,9 +28,7 @@ export default function ChatThread({ chatId, ready }: { chatId: string; ready: b
   useEffect(() => { api<Message[]>('GET', url).then(setMessages, e => setError(e.message)) }, [url])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [messages, streaming])
 
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    const text = question.trim()
+  async function send(text: string) {
     if (!text || busy) return
 
     setError('')
@@ -35,6 +48,11 @@ export default function ChatThread({ chatId, ready }: { chatId: string; ready: b
     }
   }
 
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    send(question.trim())
+  }
+
   async function clear() {
     try {
       await api('DELETE', url)
@@ -48,30 +66,58 @@ export default function ChatThread({ chatId, ready }: { chatId: string; ready: b
     <>
       <div className="thread" aria-live="polite">
         {messages.length === 0 && !busy && (
-          <p className="muted">{ready ? 'Ask a question about the documents.' : 'No documents are ready yet.'}</p>
-        )}
-        {messages.map((m, i) => (
-          // Plain text on purpose: an answer can't load images or create links.
-          <div key={i} className={m.fromUser ? 'msg mine' : 'msg'}>
-            {m.text}
-            {m.citations.length > 0 && (
-              <div className="sources">
-                {m.citations.map(c => <span key={c.n} className="tag">[{c.n}] {c.fileName}</span>)}
+          <div className="empty">
+            <h2>{ready ? 'Ask about these documents' : 'No documents are ready yet'}</h2>
+            {ready && (
+              <div className="suggestions">
+                {suggestions.map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}
               </div>
             )}
           </div>
-        ))}
-        {busy && <div className="msg">{streaming || 'Thinking…'}</div>}
+        )}
+        {messages.map((m, i) =>
+          m.fromUser ? (
+            <div key={i} className="msg mine">{m.text}</div>
+          ) : (
+            <div key={i} className="reply">
+              <span className="logo" aria-hidden="true">D</span>
+              <div className="msg">
+                <Answer text={m.text} />
+                {m.citations.length > 0 && (
+                  <div className="sources">
+                    <span className="muted">Sources</span>
+                    <ul>
+                      {groupSources(m.citations).map(s => (
+                        <li key={`${s.fileName}|${s.page}`}>
+                          <span className="numbers">{s.numbers.map(n => `[${n}]`).join('')}</span>
+                          <span className="file">{s.fileName}</span>
+                          {s.page != null && <span className="page">Page {s.page}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          ),
+        )}
+        {busy && (
+          <div className="reply">
+            <span className="logo" aria-hidden="true">D</span>
+            <div className="msg">{streaming ? <Answer text={streaming} /> : <span className="muted">Thinking…</span>}</div>
+          </div>
+        )}
         <div ref={end} />
       </div>
 
-      {error && <p className="error" role="alert">{error}</p>}
-
-      <form className="inline" onSubmit={send}>
-        <input aria-label="Your question" placeholder="Ask about these documents…" maxLength={1000} value={question} onChange={e => setQuestion(e.target.value)} />
-        <button className="primary" disabled={busy}>Send</button>
-      </form>
-      {messages.length > 0 && <button className="link" onClick={clear} disabled={busy}>Clear my history</button>}
+      <div className="composer">
+        {error && <p className="error" role="alert">{error}</p>}
+        <form onSubmit={submit}>
+          <input aria-label="Your question" placeholder="Ask about these documents…" maxLength={1000} value={question} onChange={e => setQuestion(e.target.value)} />
+          <button className="primary" disabled={busy}>Send</button>
+        </form>
+        {messages.length > 0 && <button className="link" onClick={clear} disabled={busy}>Clear my history</button>}
+      </div>
     </>
   )
 }
