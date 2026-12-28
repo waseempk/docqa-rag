@@ -1,0 +1,8 @@
+# Keep secrets, Git history and local build output out of the image
+.env
+.git
+**/bin
+**/obj
+web/node_modules
+web/dist
+python

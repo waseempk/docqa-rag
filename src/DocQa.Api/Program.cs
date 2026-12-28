@@ -1,5 +1,6 @@
 using DocQa.Api.Auth;
 using DocQa.Api.Extensions;
+using Microsoft.AspNetCore.DataProtection;
 using DocQa.Api.Middleware;
 using DocQa.Application.Rag;
 using DocQa.Infrastructure.Chats;
@@ -27,6 +28,10 @@ builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddProblemDetails();   // errors come back as short JSON, not stack traces
 builder.Services.AddControllers();
 
+// In a container, keep the cookie keys on a volume.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -36,6 +41,10 @@ await app.SeedAdminAsync();
 
 await app.Services.GetRequiredService<Ingestor>()
     .IngestFolderAsync(Path.Combine(app.Environment.ContentRootPath, "Data"));
+
+// The built React files, present in the Docker image. They are public, so they come before the key check.
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.UseMiddleware<ApiKeyMiddleware>(serviceKey, supportKey);
 // A browser only sends a custom header from our own pages, which blocks forged requests from other sites.
