@@ -6,11 +6,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>3eeb96f1-4ef8-4c2d-b8e0-9fc9008158e3</UserSecretsId>   <!-- the same secrets as DocQa.Api -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>   <!-- the PDF renderer lists its platforms; we run on Windows and Linux, both are listed -->
   </PropertyGroup>
 
   <ItemGroup>
     <!-- For hosting and settings. The Docker image is the same one the web app uses, so nothing extra to download. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFtoImage" Version="6.1.0" />
   </ItemGroup>
 
   <ItemGroup>

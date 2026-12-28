@@ -18,7 +18,7 @@ public class IsolatedExtractor
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
 
-    public async Task<IReadOnlyList<PageText>> ExtractAsync(string fileName, byte[] content, CancellationToken ct)
+    public async Task<FileContent> ExtractAsync(string fileName, byte[] content, CancellationToken ct)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -63,7 +63,7 @@ public class IsolatedExtractor
                     new Exception(Encoding.UTF8.GetString(errors.ToArray())));   // the details are only for the log
 
             var result = JsonSerializer.Deserialize<ExtractResult>(output.ToArray())!;
-            return result.Error is null ? result.Pages : throw new InvalidDataException(result.Error);
+            return result.Error is null ? result.Content! : throw new InvalidDataException(result.Error);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

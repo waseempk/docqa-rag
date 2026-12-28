@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
+  build: { assetsInlineLimit: 0 }, // the content security policy only allows fonts from files
   server: {
     port: 5173,
     strictPort: true,

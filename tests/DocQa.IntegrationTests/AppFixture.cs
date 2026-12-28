@@ -55,6 +55,7 @@ public sealed class AppFixture : IAsyncLifetime
         });
         worker.Services.AddIngestion(worker.Configuration);
         worker.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, FakeEmbeddings>();
+        worker.Services.AddSingleton<IChatClient, FakeModel>();
         _worker = worker.Build();
         await _worker.StartAsync();
 

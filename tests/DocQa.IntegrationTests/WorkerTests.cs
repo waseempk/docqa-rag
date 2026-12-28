@@ -14,8 +14,8 @@ public class IsolatedExtractorTests
     [Fact]
     public async Task Text_comes_back_from_the_child_process()
     {
-        var pages = await new IsolatedExtractor().ExtractAsync("a.txt", "Grüße €"u8.ToArray(), default);
-        Assert.Equal("Grüße €", Assert.Single(pages).Text);
+        var content = await new IsolatedExtractor().ExtractAsync("a.txt", "Grüße €"u8.ToArray(), default);
+        Assert.Equal("Grüße €", Assert.Single(content.Pages).Text);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class DocumentQueueTests : IAsyncLifetime
     public Task DisposeAsync() => _db.DisposeAsync().AsTask();
 
     private DocumentProcessor Worker(IEmbeddingGenerator<string, Embedding<float>> embedder) => new(
-        _factory, new IsolatedExtractor(), embedder, new ChunkingOptions { Size = 600, Overlap = 100 },
+        _factory, new IsolatedExtractor(), new FigureDescriber(new FakeModel(), new FigureOptions(), NullLogger<FigureDescriber>.Instance), embedder, new ChunkingOptions { Size = 600, Overlap = 100 },
         NullLogger<DocumentProcessor>.Instance);
 
     private async Task<Guid> AddAsync(string name, int attempts = 0, DateTimeOffset? lockedUntil = null)

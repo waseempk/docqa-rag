@@ -47,6 +47,8 @@ public static class WorkerApp
         services.AddAi(configuration);
         services.AddRag(configuration);
         services.AddSingleton<IsolatedExtractor>();
+        services.AddSingleton(configuration.GetSection("Figures").Get<FigureOptions>() ?? new FigureOptions());
+        services.AddSingleton<FigureDescriber>();
         services.AddHostedService<SampleDocuments>();
         services.AddHostedService<DocumentProcessor>();
         return services;

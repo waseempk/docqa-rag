@@ -7,7 +7,7 @@ using AiRole = Microsoft.Extensions.AI.ChatRole;
 
 namespace DocQa.Application.Chats;
 
-public record Passage(string FileName, string Text, float Score, int? Page = null);
+public record Passage(string FileName, string Text, float Score, int? Page = null, Guid? FigureId = null);
 
 /// <summary>Searches the documents of one chat, and no other.</summary>
 public interface IChatSearch
@@ -16,7 +16,7 @@ public interface IChatSearch
 }
 
 public record ChatTurn(bool FromUser, string Text);
-public record Citation(int N, string FileName, int? Page = null);
+public record Citation(int N, string FileName, int? Page = null, Guid? FigureId = null);
 
 /// <summary>Delta is set while the answer is arriving. Final and Citations are set once, at the end.</summary>
 public record AnswerPart(string? Delta, string? Final = null, IReadOnlyList<Citation>? Citations = null);
@@ -37,6 +37,10 @@ public class ChatAnswerer(
         Format the answer in Markdown so it is easy to scan: a short opening sentence, then headings or bullet
         points where there are several items, with key terms in bold. Keep short answers short.
         Put each citation right after the statement it supports, like [1][2], not all at the end.
+        A passage that starts with "Figure:" describes a picture or chart from the document. Cite it whenever it helps
+        with the answer: citing it is what shows the picture to the user. If the user asks to see something and such a
+        passage describes it, that is an answer you have: say in one sentence what it shows and cite it. Don't cite
+        figures that aren't relevant, and never say that you can't show pictures.
         """;
 
     public async IAsyncEnumerable<AnswerPart> AskAsync(
@@ -51,7 +55,7 @@ public class ChatAnswerer(
         var hits = await search.SearchAsync(chatId, vector, options.TopK, ct);
 
         // Nothing close enough, so don't pay for a model call.
-        if (hits.Count == 0 || hits[0].Score < options.MinScore)
+        if (hits.Count == 0 || hits.Max(h => h.Score) < options.MinScore)
         {
             yield return new AnswerPart(null, GroundedPrompt.NoAnswer, []);
             yield break;
@@ -86,7 +90,7 @@ public class ChatAnswerer(
 
         // Only list the sources the answer actually cites.
         var citations = hits
-            .Select((h, i) => new Citation(i + 1, h.FileName, h.Page))
+            .Select((h, i) => new Citation(i + 1, h.FileName, h.Page, h.FigureId))
             .Where(c => final.Contains($"[{c.N}]"))
             .ToList();
 

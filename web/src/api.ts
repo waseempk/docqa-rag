@@ -14,15 +14,18 @@ export class ApiError extends Error {
   }
 }
 
-export type Citation = { n: number; fileName: string; page?: number | null }
+export type Citation = { n: number; fileName: string; page?: number | null; figureId?: string | null }
 export type Message = { fromUser: boolean; text: string; citations: Citation[] }
 
-/** Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */
-export async function ask(chatId: string, question: string, onDelta: (text: string) => void): Promise<Message> {
+export type Conversation = { id: string; name: string }
+
+/** Without a conversationId the question starts a new conversation, which comes back with the answer.
+ *  Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */
+export async function ask(chatId: string, conversationId: string | null, question: string, onDelta: (text: string) => void): Promise<{ answer: Message; conversation: Conversation }> {
   const response = await fetch(`/api/chats/${chatId}/ask`, {
     method: 'POST',
     headers: { 'X-Requested-With': 'docqa', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, conversationId }),
   })
   if (!response.ok) throw new ApiError(await errorText(response), response.status)
 
@@ -38,7 +41,9 @@ export async function ask(chatId: string, question: string, onDelta: (text: stri
       const part = JSON.parse(line)
       if (part.error) throw new Error(part.error)
       if (part.delta) onDelta(part.delta)
-      if (part.final !== undefined) return { fromUser: false, text: part.final, citations: part.citations }
+      if (part.final !== undefined) {
+        return { answer: { fromUser: false, text: part.final, citations: part.citations }, conversation: part.conversation }
+      }
     }
   }
   throw new Error('The answer was cut off. Try again.')
@@ -74,6 +79,6 @@ export type ChatDetails = {
   id: string
   name: string
   canManage: boolean
-  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; chunkCount: number }[]
+  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; figureCount: number }[]
   members: Member[]
 }

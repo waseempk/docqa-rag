@@ -44,16 +44,35 @@ public class ChatChunkRow
     public Guid DocumentId { get; set; }
     public int Index { get; set; }
     public int? Page { get; set; }
+    public Guid? FigureId { get; set; }   // set when Text describes a figure
     public required string Text { get; set; }
     public required Vector Embedding { get; set; }
 }
 
-// One person's private conversation inside a chat.
+/// <summary>A picture or chart from a document, as shown next to an answer.</summary>
+public class ChatFigureRow
+{
+    public Guid Id { get; set; }
+    public Guid ChatId { get; set; }
+    public Guid DocumentId { get; set; }
+    public required string MediaType { get; set; }
+    public required byte[] Content { get; set; }
+}
+
+/// <summary>One person's private conversation inside a chat. Everyone can have several.</summary>
+public class ConversationRow
+{
+    public Guid Id { get; set; }
+    public Guid ChatId { get; set; }
+    public required string UserId { get; set; }
+    public required string Name { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public class ChatMessageRow
 {
     public long Id { get; set; }
-    public Guid ChatId { get; set; }
-    public required string UserId { get; set; }
+    public Guid ConversationId { get; set; }
     public bool FromUser { get; set; }
     public required string Text { get; set; }
     public string? CitationsJson { get; set; }

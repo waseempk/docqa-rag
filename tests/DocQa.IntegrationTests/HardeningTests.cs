@@ -81,7 +81,8 @@ public class HardeningTests(AppFixture app) : IClassFixture<AppFixture>
             .Select(_ => user.PostAsJsonAsync($"/api/chats/{id}/ask", new { question = "What?" })));
         Assert.Equal(5, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
 
-        await user.DeleteAsync($"/api/chats/{id}/messages");
+        foreach (var c in (await AppFixture.JsonAsync(user, $"/api/chats/{id}/conversations")).EnumerateArray())
+            (await user.DeleteAsync($"/api/chats/{id}/conversations/{c.GetProperty("id").GetString()}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.TooManyRequests,
             (await user.PostAsJsonAsync($"/api/chats/{id}/ask", new { question = "What?" })).StatusCode);
     }

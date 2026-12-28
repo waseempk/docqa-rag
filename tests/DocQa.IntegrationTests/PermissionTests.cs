@@ -49,7 +49,7 @@ public class PermissionTests(AppFixture app) : IClassFixture<AppFixture>
         foreach (var client in new[] { app.Outsider, app.Admin })   // an admin who isn't a member is outside too
         {
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/chats/{id}")).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/chats/{id}/messages")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/chats/{id}/conversations")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await Ask(client, id)).StatusCode);
         }
     }
@@ -72,8 +72,8 @@ public class PermissionTests(AppFixture app) : IClassFixture<AppFixture>
         var id = await ChatWithMemberAsync("history.txt", "History text");
         await (await Ask(app.Member, id)).Content.ReadAsStringAsync();
 
-        Assert.Equal(2, (await AppFixture.JsonAsync(app.Member, $"/api/chats/{id}/messages")).GetArrayLength());
-        Assert.Equal(0, (await AppFixture.JsonAsync(app.Owner, $"/api/chats/{id}/messages")).GetArrayLength());
+        Assert.Equal(1, (await AppFixture.JsonAsync(app.Member, $"/api/chats/{id}/conversations")).GetArrayLength());
+        Assert.Equal(0, (await AppFixture.JsonAsync(app.Owner, $"/api/chats/{id}/conversations")).GetArrayLength());
     }
 
     [Fact]

@@ -150,6 +150,9 @@ namespace DocQa.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("vector(1536)");
 
+                    b.Property<Guid?>("FigureId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Index")
                         .HasColumnType("integer");
 
@@ -218,6 +221,33 @@ namespace DocQa.Infrastructure.Data.Migrations
                     b.ToTable("chat_documents", (string)null);
                 });
 
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ChatFigureRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.ToTable("chat_figures", (string)null);
+                });
+
             modelBuilder.Entity("DocQa.Infrastructure.Data.ChatMemberRow", b =>
                 {
                     b.Property<Guid>("ChatId")
@@ -241,11 +271,11 @@ namespace DocQa.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<Guid>("ChatId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("CitationsJson")
                         .HasColumnType("text");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -257,15 +287,9 @@ namespace DocQa.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
-
-                    b.HasIndex("ChatId", "UserId", "Id");
+                    b.HasIndex("ConversationId", "Id");
 
                     b.ToTable("chat_messages", (string)null);
                 });
@@ -323,6 +347,36 @@ namespace DocQa.Infrastructure.Data.Migrations
                     b.HasIndex("Source");
 
                     b.ToTable("chunks", (string)null);
+                });
+
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ConversationRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ChatId", "UserId", "UpdatedAt");
+
+                    b.ToTable("chat_conversations", (string)null);
                 });
 
             modelBuilder.Entity("DocQa.Infrastructure.Data.DocumentRow", b =>
@@ -477,6 +531,15 @@ namespace DocQa.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ChatFigureRow", b =>
+                {
+                    b.HasOne("DocQa.Infrastructure.Data.ChatDocumentRow", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DocQa.Infrastructure.Data.ChatMemberRow", b =>
                 {
                     b.HasOne("DocQa.Infrastructure.Data.ChatRow", null)
@@ -496,15 +559,9 @@ namespace DocQa.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("DocQa.Infrastructure.Data.ChatMessageRow", b =>
                 {
-                    b.HasOne("DocQa.Infrastructure.Data.ChatRow", null)
+                    b.HasOne("DocQa.Infrastructure.Data.ConversationRow", null)
                         .WithMany()
-                        .HasForeignKey("ChatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("DocQa.Infrastructure.Data.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("ConversationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -523,6 +580,21 @@ namespace DocQa.Infrastructure.Data.Migrations
                     b.HasOne("DocQa.Infrastructure.Data.DocumentRow", null)
                         .WithMany("Chunks")
                         .HasForeignKey("Source")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ConversationRow", b =>
+                {
+                    b.HasOne("DocQa.Infrastructure.Data.ChatRow", null)
+                        .WithMany()
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DocQa.Infrastructure.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
