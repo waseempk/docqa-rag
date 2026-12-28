@@ -1,4 +1,4 @@
-﻿using DocQa.Application.Agent;
+using DocQa.Application.Agent;
 using DocQa.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -28,39 +28,39 @@ public class AgentToolsTests
         Assert.StartsWith("Invalid order number", Create().GetOrderStatus(orderId));
 
     [Fact]
-    public void CreateTicket_makes_a_draft_not_a_ticket()
+    public async Task CreateTicket_makes_a_draft_not_a_ticket()
     {
         var tickets = new FakeTicketStore();
 
-        var message = Create(tickets).CreateTicket("Order 1002 is late", "HIGH");
+        var message = await Create(tickets).CreateTicket("Order 1002 is late", "HIGH");
 
         Assert.StartsWith("Draft ", message);
         Assert.Equal(0, tickets.Count);
-        var draft = Assert.Single(tickets.Drafts());
+        var draft = Assert.Single(await tickets.DraftsAsync());
         Assert.Equal("high", draft.Priority);
     }
 
     [Fact]
-    public void CreateTicket_rejects_an_unknown_priority()
+    public async Task CreateTicket_rejects_an_unknown_priority()
     {
         var tickets = new FakeTicketStore();
 
-        var message = Create(tickets).CreateTicket("Order 1002 is late", "urgent");
+        var message = await Create(tickets).CreateTicket("Order 1002 is late", "urgent");
 
         Assert.StartsWith("Invalid priority", message);
-        Assert.Empty(tickets.Drafts());
+        Assert.Empty(await tickets.DraftsAsync());
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("hi")]
-    public void CreateTicket_rejects_a_bad_summary(string summary)
+    public async Task CreateTicket_rejects_a_bad_summary(string summary)
     {
         var tickets = new FakeTicketStore();
 
-        var message = Create(tickets).CreateTicket(summary, "low");
+        var message = await Create(tickets).CreateTicket(summary, "low");
 
         Assert.StartsWith("Invalid summary", message);
-        Assert.Empty(tickets.Drafts());
+        Assert.Empty(await tickets.DraftsAsync());
     }
 }

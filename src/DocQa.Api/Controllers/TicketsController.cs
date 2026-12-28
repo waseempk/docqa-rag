@@ -1,4 +1,4 @@
-﻿using DocQa.Api.Extensions;
+using DocQa.Api.Extensions;
 using DocQa.Application.Agent;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,18 +8,18 @@ namespace DocQa.Api.Controllers;
 public class TicketsController(ITicketStore tickets) : ControllerBase
 {
     [HttpGet("/tickets/drafts")]
-    public IActionResult Drafts() =>
+    public async Task<IActionResult> Drafts(CancellationToken ct) =>
         HttpContext.GetCallerRole() == CallerRole.SupportAgent
-            ? Ok(tickets.Drafts())
+            ? Ok(await tickets.DraftsAsync(ct))
             : StatusCode(StatusCodes.Status403Forbidden);
 
     [HttpPost("/tickets/drafts/{id}/approve")]
-    public IActionResult Approve(string id)
+    public async Task<IActionResult> Approve(string id, CancellationToken ct)
     {
         if (HttpContext.GetCallerRole() != CallerRole.SupportAgent)
             return StatusCode(StatusCodes.Status403Forbidden);
 
-        return tickets.Approve(id) is int ticketId
+        return await tickets.ApproveAsync(id, ct) is int ticketId
             ? Ok(new { ticketId })
             : NotFound();
     }

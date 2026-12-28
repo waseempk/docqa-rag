@@ -32,6 +32,9 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
     public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
     public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
     public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
+    public DbSet<TicketRow> Tickets => Set<TicketRow>();
+    public DbSet<UsageRow> Usage => Set<UsageRow>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -78,6 +81,23 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             c.HasIndex(x => x.ChatId);
             c.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        model.Entity<TicketRow>(t =>
+        {
+            t.ToTable("tickets");
+            t.Property(x => x.Id).HasIdentityOptions(startValue: 5001);
+            t.HasIndex(x => x.DraftId).IsUnique();
+        });
+
+        model.Entity<UsageRow>(u =>
+        {
+            u.ToTable("usage_counts");
+            u.HasKey(x => new { x.UserId, x.Day, x.Kind });
+            u.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // No link to the users table, so entries outlive the people in them.
+        model.Entity<AuditEntry>().ToTable("audit_entries");
 
         model.Entity<DocumentRow>(d =>
         {

@@ -5,6 +5,7 @@ export type User = {
   isAdmin: boolean
   canCreateChats: boolean
   isActive: boolean
+  mustChangePassword: boolean
 }
 
 export class ApiError extends Error {
@@ -59,17 +60,20 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
 }
 
 async function errorText(response: Response): Promise<string> {
-  if (response.status === 429) return 'Too many attempts. Wait a minute and try again.'
   const problem = await response.json().catch(() => null)
+  if (response.status === 429) return problem?.detail ?? 'Too many attempts. Wait a minute and try again.'
   const fieldErrors = problem?.errors ? Object.values(problem.errors).flat().join(' ') : ''
   return fieldErrors || problem?.detail || `Request failed (${response.status}).`
 }
 
 export type ChatSummary = { id: string; name: string; isOwner: boolean }
+export type Member = { id: string; email: string; displayName: string; isOwner: boolean; canOwn: boolean }
+export type StrandedChat = { id: string; name: string; owner: string; members: Member[] }
+export type AuditEntry = { at: string; actor: string; action: string; target: string }
 export type ChatDetails = {
   id: string
   name: string
   canManage: boolean
   documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; chunkCount: number }[]
-  members: { id: string; email: string; displayName: string; isOwner: boolean }[]
+  members: Member[]
 }

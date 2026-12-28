@@ -17,13 +17,18 @@ public static class GroundedPrompt
 
     private static readonly Regex LinksAndImages = new(@"!?\[[^\]]*\]\([^)]*\)|https?://\S+", RegexOptions.Compiled);
 
+    // A document that contains "</document>" could pretend its next lines are ours.
+    private static readonly Regex OurTags = new(@"<(?=\s*/?\s*(document|context)\b)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     public static string UserMessage(string question, IEnumerable<(string Source, string Text)> passages)
     {
         var context = string.Join("\n\n", passages.Select((p, i) =>
-            $"<document n=\"{i + 1}\" source=\"{p.Source.Replace("\"", "'")}\">\n{p.Text}\n</document>"));
+            $"<document n=\"{i + 1}\" source=\"{Name(p.Source)}\">\n{OurTags.Replace(p.Text, "&lt;")}\n</document>"));
 
         return $"<context>\n{context}\n</context>\n\nQuestion: {question}";
     }
+
+    private static string Name(string source) => source.Replace('"', '\'').Replace('<', '(').Replace('>', ')');
 
     public static string RemoveLinks(string answer) => LinksAndImages.Replace(answer, "[link removed]");
 }

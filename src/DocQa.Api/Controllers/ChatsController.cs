@@ -15,7 +15,7 @@ namespace DocQa.Api.Controllers;
 [Route("api/chats")]
 [Authorize]
 public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITextExtractor extractor, ChatAnswerer answerer,
-    ILogger<ChatsController> log) : ControllerBase
+    Limits limits, ChatOwnership ownership, ILogger<ChatsController> log) : ControllerBase
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
     private const int MaxDocumentsPerChat = 50;
@@ -43,6 +43,8 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
             return Forbid();
         if (string.IsNullOrWhiteSpace(request.Name))
             return Problem("Give the chat a name.", statusCode: 400);
+        if (await limits.CheckOwnerAsync(UserId, moreChats: 1, moreBytes: 0, ct) is { } reason)
+            return Problem(reason, statusCode: 400);
 
         var chat = new ChatRow
         {
@@ -77,13 +79,39 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
             ? await db.ChatMembers
                 .Where(m => m.ChatId == chatId)
                 .OrderBy(m => m.User!.DisplayName)
-                .Select(m => new MemberDto(m.UserId, m.User!.Email!, m.User.DisplayName, m.UserId == chat.OwnerId))
+                .Select(m => new MemberDto(m.UserId, m.User!.Email!, m.User.DisplayName, m.UserId == chat.OwnerId,
+                    m.User.IsActive && (m.User.CanCreateChats || m.User.IsAdmin)))
                 .ToListAsync(ct)
             : [];
 
         return Ok(new ChatDetails(chat.Id, chat.Name, manage,
             documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Size, d.Status.ToString(), d.Error, d.ChunkCount)).ToList(),
             members));
+    }
+
+    [HttpPut("{chatId:guid}")]
+    public async Task<IActionResult> Rename(Guid chatId, ChatNameRequest request, CancellationToken ct)
+    {
+        if (await RequireManageAsync(chatId, ct) is { } denied)
+            return denied;
+
+        var name = request.Name.Trim();
+        if (name.Length == 0)
+            return Problem("Give the chat a name.", statusCode: 400);
+
+        await db.Chats.Where(c => c.Id == chatId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Name, name), ct);
+        return NoContent();
+    }
+
+    [HttpPut("{chatId:guid}/owner")]
+    public async Task<IActionResult> SetOwner(Guid chatId, NewOwnerRequest request, CancellationToken ct)
+    {
+        if (await RequireManageAsync(chatId, ct) is { } denied)
+            return denied;
+
+        return await ownership.TransferAsync(chatId, request.UserId, ct) is { } reason
+            ? Problem(reason, statusCode: 400)
+            : NoContent();
     }
 
     [HttpDelete("{chatId:guid}")]
@@ -145,6 +173,11 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         if (await db.ChatDocuments.AnyAsync(d => d.ChatId == chatId && d.FileName == name, ct))
             return Problem("This chat already has a file with that name. Delete it first.", statusCode: 409);
 
+        if (await limits.CheckOwnerAsync(UserId, moreChats: 0, moreBytes: file.Length, ct) is { } reason)
+            return Problem(reason, statusCode: 400);
+        if (!await limits.TryUseUploadAsync(UserId, ct))
+            return Problem("You have reached today's upload limit. Try again tomorrow.", statusCode: 429);
+
         using var buffer = new MemoryStream();
         await file.CopyToAsync(buffer, ct);
         db.ChatDocuments.Add(new ChatDocumentRow
@@ -201,6 +234,12 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         if ((await FindAsync(chatId, ct)).Chat is null)
         {
             Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (!await limits.TryUseQuestionAsync(UserId, ct))
+        {
+            await Results.Problem("You have reached today's question limit. Try again tomorrow.", statusCode: 429).ExecuteAsync(HttpContext);
             return;
         }
 

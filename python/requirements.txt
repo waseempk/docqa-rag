@@ -1,6 +1,6 @@
-langchain
-langgraph
-langchain-openai
-fastapi
-uvicorn
-pytest
+fastapi==0.141.1
+langchain==1.7.1
+langchain-openai==1.8.11
+langgraph==1.3.5
+pytest==9.1.1
+uvicorn==0.52.4

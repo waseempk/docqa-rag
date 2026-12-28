@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DocQa.Api\DocQa.Api.csproj" />
+    <ProjectReference Include="..\..\src\DocQa.Worker\DocQa.Worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

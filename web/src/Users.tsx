@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import AdminExtras from './AdminExtras'
 import { api, type User } from './api'
 
 const blank = { email: '', displayName: '', password: '', isAdmin: false, canCreateChats: false, isActive: true }
@@ -8,6 +9,7 @@ export default function Users({ me }: { me: User }) {
   const [users, setUsers] = useState<User[]>([])
   const [form, setForm] = useState<Form | null>(null)
   const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
 
   const load = () => api<User[]>('GET', '/api/admin/users').then(setUsers, e => setError(e.message))
   useEffect(() => { load() }, [])
@@ -18,18 +20,21 @@ export default function Users({ me }: { me: User }) {
   async function save(event: FormEvent) {
     event.preventDefault()
     setError('')
-    const { id, email, password, ...rest } = form!
+    const { id, email, password, displayName, isAdmin, canCreateChats, isActive } = form!
+    const rest = { displayName, isAdmin, canCreateChats, isActive }
     try {
       if (id) await api('PUT', `/api/admin/users/${id}`, { ...rest, password: password || null })
       else await api('POST', '/api/admin/users', { ...rest, email, password })
       setForm(null)
       await load()
+      setVersion(v => v + 1)
     } catch (e) {
       setError((e as Error).message)
     }
   }
 
   return (
+    <>
     <section className="card">
       <div className="row">
         <h1>Users</h1>
@@ -42,7 +47,7 @@ export default function Users({ me }: { me: User }) {
           {!form.id && <label>Email<input type="email" required value={form.email} onChange={e => set({ email: e.target.value })} /></label>}
           <label>Name<input required maxLength={100} value={form.displayName} onChange={e => set({ displayName: e.target.value })} /></label>
           <label>
-            {form.id ? 'New password (leave empty to keep)' : 'Password (12 characters or more)'}
+            {form.id ? 'New password (leave empty to keep)' : 'First password (12 characters or more, they choose their own next)'}
             <input type="password" autoComplete="new-password" minLength={12} required={!form.id} value={form.password} onChange={e => set({ password: e.target.value })} />
           </label>
           <label className="check"><input type="checkbox" checked={form.canCreateChats} onChange={e => set({ canCreateChats: e.target.checked })} />Can create chats</label>
@@ -71,5 +76,7 @@ export default function Users({ me }: { me: User }) {
         ))}
       </ul>
     </section>
+    <AdminExtras version={version} />
+    </>
   )
 }

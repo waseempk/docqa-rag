@@ -10,7 +10,6 @@ public static class ChatServiceCollectionExtensions
         services.AddSingleton<ITextExtractor, TextExtractor>();
         services.AddSingleton<IChatSearch, PgChatSearch>();
         services.AddSingleton<ChatAnswerer>();
-        services.AddHostedService<DocumentProcessor>();
         return services;
     }
 }

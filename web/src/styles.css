@@ -43,6 +43,9 @@ main { flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 60rem; ma
 main.full { max-width: none; padding: 0; overflow: hidden; }
 .center { max-width: none; min-height: 100dvh; display: grid; place-items: center; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 1.5rem; box-shadow: var(--shadow); }
+.card + .card { margin-top: 1rem; }
+.narrow { max-width: 28rem; margin: 0 auto; }
+summary { cursor: pointer; }
 .login { width: min(100%, 23rem); }
 form, .editor { display: flex; flex-direction: column; gap: 0.75rem; }
 .editor { margin-top: 1rem; padding: 1rem; border-radius: 12px; background: var(--soft); }
