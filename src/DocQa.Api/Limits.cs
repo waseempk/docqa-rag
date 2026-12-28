@@ -17,15 +17,16 @@ public class Limits(DocQaDbContext db, LimitOptions options)
     public Task<bool> TryUseQuestionAsync(string userId, CancellationToken ct) => TryUseAsync(userId, "question", options.QuestionsPerDay, ct);
     public Task<bool> TryUseUploadAsync(string userId, CancellationToken ct) => TryUseAsync(userId, "upload", options.UploadsPerDay, ct);
 
-    /// <summary>Null if this person may own one more chat holding this many more bytes, otherwise the reason.</summary>
-    public async Task<string?> CheckOwnerAsync(string ownerId, int moreChats, long moreBytes, CancellationToken ct)
-    {
-        if (moreChats > 0 && await db.Chats.CountAsync(c => c.OwnerId == ownerId, ct) + moreChats > options.ChatsPerUser)
-            return $"One person can own {options.ChatsPerUser} chats.";
+    /// <summary>Null if this person may own one more chat, otherwise the reason.</summary>
+    public async Task<string?> CheckChatsAsync(string ownerId, CancellationToken ct) =>
+        await db.Chats.CountAsync(c => c.OwnerId == ownerId, ct) >= options.ChatsPerUser
+            ? $"One person can own {options.ChatsPerUser} chats."
+            : null;
 
-        var used = await db.ChatDocuments
-            .Where(d => db.Chats.Any(c => c.Id == d.ChatId && c.OwnerId == ownerId))
-            .SumAsync(d => d.Size, ct);
+    /// <summary>Null if this person may upload this many more bytes, otherwise the reason.</summary>
+    public async Task<string?> CheckStorageAsync(string userId, long moreBytes, CancellationToken ct)
+    {
+        var used = await db.LibraryDocuments.Where(d => d.UploadedById == userId).SumAsync(d => d.Size, ct);
         return used + moreBytes > options.StorageMbPerUser * 1024L * 1024
             ? $"One person can store {options.StorageMbPerUser} MB of documents."
             : null;

@@ -21,7 +21,7 @@ public class ChatAnswererTests
 
     private static async Task<List<AnswerPart>> Ask(FakeChatClient chat, FakeSearch search, Guid chatId)
     {
-        var answerer = new ChatAnswerer(chat, new FakeEmbedder(), search, new RagOptions(), NullLogger<ChatAnswerer>.Instance);
+        var answerer = new ChatAnswerer(chat, new FakeEmbedder(), search, new RagOptions());
         var parts = new List<AnswerPart>();
         await foreach (var part in answerer.AskAsync(chatId, "Can I return it?", [], CancellationToken.None))
             parts.Add(part);
@@ -37,6 +37,19 @@ public class ChatAnswererTests
 
         Assert.Equal(GroundedPrompt.NoAnswer, Assert.Single(parts).Final);
         Assert.Empty(chat.LastMessages);
+    }
+
+    [Fact]
+    public async Task A_request_for_whole_documents_is_refused_before_the_model_sees_any()
+    {
+        var chat = new FakeChatClient("BROAD");
+
+        var parts = await Ask(chat, new FakeSearch(new Passage("a.txt", "secret text", 0.9f)), Guid.NewGuid());
+
+        var refusal = Assert.Single(parts);
+        Assert.Equal(ChatAnswerer.TooBroad, refusal.Final);
+        Assert.Empty(refusal.Citations!);
+        Assert.DoesNotContain(chat.LastMessages, m => m.Text.Contains("secret text"));
     }
 
     [Fact]

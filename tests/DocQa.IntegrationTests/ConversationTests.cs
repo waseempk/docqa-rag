@@ -50,7 +50,7 @@ public class ConversationTests(AppFixture app) : IClassFixture<AppFixture>
         var chat = await app.CreateChatAsync("private.txt", "Private text");
         var other = await app.CreateChatAsync("elsewhere.txt", "Elsewhere text");
         foreach (var c in new[] { chat, other })
-            (await app.Owner.PostAsJsonAsync($"/api/chats/{c}/members", new { email = "talker@test.local" })).EnsureSuccessStatusCode();
+            await AppFixture.AddMembersAsync(app.Owner, c, "talker@test.local");
         var id = (await AskAsync(owner, chat, "My secret question")).GetProperty("id").GetString()!;
 
         // The owner of the chat, and then the right person through the wrong chat.

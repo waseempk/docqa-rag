@@ -1,3 +1,4 @@
+using DocQa.Application.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
@@ -8,6 +9,7 @@ public class RagService(
     IChatClient chat,
     Retriever retriever,
     RagOptions options,
+    IAiModels models,
     ILogger<RagService> log)
 {
     public async Task<AskResult> AskAsync(string question, CancellationToken ct)
@@ -42,7 +44,7 @@ public class RagService(
 
         long tokensIn = response.Usage?.InputTokenCount ?? 0;
         long tokensOut = response.Usage?.OutputTokenCount ?? 0;
-        var cost = Cost.Usd(tokensIn, tokensOut, o.PriceInPerMillion, o.PriceOutPerMillion);
+        var cost = await models.ChatCostAsync(tokensIn, tokensOut, ct);
 
         log.LogInformation(
             "ask chunks={Chunks} bestScore={Best} tokensIn={In} tokensOut={Out} costUsd={Cost} ms={Ms}",

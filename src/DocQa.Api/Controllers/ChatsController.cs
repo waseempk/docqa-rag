@@ -1,6 +1,7 @@
 using DocQa.Api.Auth;
 using DocQa.Api.Contracts;
 using DocQa.Application.Chats;
+using DocQa.Infrastructure.AI;
 using DocQa.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -15,11 +16,8 @@ namespace DocQa.Api.Controllers;
 [Route("api/chats")]
 [Authorize]
 public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ChatAnswerer answerer, ConversationNamer namer,
-    Limits limits, ChatOwnership ownership, ILogger<ChatsController> log) : ControllerBase
+    Limits limits, DocumentLibrary library, UserAccounts accounts, ChatOwnership ownership, ILogger<ChatsController> log) : ControllerBase
 {
-    private const long MaxFileBytes = 10 * 1024 * 1024;
-    private const int MaxDocumentsPerChat = 50;
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private string UserId => users.GetUserId(User)!;
@@ -43,7 +41,7 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
             return Forbid();
         if (string.IsNullOrWhiteSpace(request.Name))
             return Problem("Give the chat a name.", statusCode: 400);
-        if (await limits.CheckOwnerAsync(UserId, moreChats: 1, moreBytes: 0, ct) is { } reason)
+        if (await limits.CheckChatsAsync(UserId, ct) is { } reason)
             return Problem(reason, statusCode: 400);
 
         var chat = new ChatRow
@@ -66,10 +64,10 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
         if (chat is null)
             return NotFound();
 
-        var documents = await db.ChatDocuments
-            .Where(d => d.ChatId == chatId)
+        var documents = await db.LibraryDocuments
+            .Where(d => db.ChatDocuments.Any(l => l.ChatId == chatId && l.DocumentId == d.Id))
             .OrderBy(d => d.FileName)
-            .Select(d => new { d.Id, d.FileName, d.Size, d.Status, d.Error, Figures = db.ChatFigures.Count(f => f.DocumentId == d.Id) })   // not the file bytes
+            .Select(d => new { d.Id, d.FileName, d.Size, d.Status, d.Error, Figures = db.LibraryFigures.Count(f => f.DocumentId == d.Id) })   // not the file bytes
             .ToListAsync(ct);
 
         var manage = ChatAccess.CanManage(role, CanCreate);
@@ -120,25 +118,41 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
         if (await RequireManageAsync(chatId, ct) is { } denied)
             return denied;
 
-        await db.Chats.Where(c => c.Id == chatId).ExecuteDeleteAsync(ct);   // cascades to everything in it
+        await db.Chats.Where(c => c.Id == chatId).ExecuteDeleteAsync(ct);   // cascades to its conversations, not to the documents
         return NoContent();
     }
 
     [HttpPost("{chatId:guid}/members")]
-    public async Task<IActionResult> AddMember(Guid chatId, AddMemberRequest request, CancellationToken ct)
+    public async Task<IActionResult> AddMembers(Guid chatId, AddMembersRequest request, CancellationToken ct)
     {
         if (await RequireManageAsync(chatId, ct) is { } denied)
             return denied;
 
-        var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !user.IsActive)
-            return Problem("There is no active user with that email. An admin creates users.", statusCode: 400);
+        var add = await db.Users
+            .Where(u => u.IsActive && request.UserIds.Contains(u.Id) && !db.ChatMembers.Any(m => m.ChatId == chatId && m.UserId == u.Id))
+            .Select(u => u.Id).ToListAsync(ct);
+        db.ChatMembers.AddRange(add.Select(id => new ChatMemberRow { ChatId = chatId, UserId = id }));
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
 
-        if (!await db.ChatMembers.AnyAsync(m => m.ChatId == chatId && m.UserId == user.Id, ct))
-        {
-            db.ChatMembers.Add(new ChatMemberRow { ChatId = chatId, UserId = user.Id });
-            await db.SaveChangesAsync(ct);
-        }
+    /// <summary>Creates a user who can only ask questions, and adds them. Giving more rights is up to an admin.</summary>
+    [HttpPost("{chatId:guid}/members/new")]
+    public async Task<IActionResult> CreateMember(Guid chatId, NewMemberRequest request, CancellationToken ct)
+    {
+        if (await RequireManageAsync(chatId, ct) is { } denied)
+            return denied;
+
+        // Both or neither, so a failure doesn't leave an account that nobody knows about.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var (user, refusal) = await accounts.CreateAsync(User, request.Email, request.DisplayName, request.Password,
+            isAdmin: false, canCreateChats: false);
+        if (refusal is not null)
+            return Problem(refusal.Reason, statusCode: refusal.StatusCode);
+
+        db.ChatMembers.Add(new ChatMemberRow { ChatId = chatId, UserId = user!.Id });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return NoContent();
     }
 
@@ -155,53 +169,37 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
     }
 
     [HttpPost("{chatId:guid}/documents")]
-    [RequestSizeLimit(MaxFileBytes + 64 * 1024)]
+    [RequestSizeLimit(DocumentLibrary.MaxFileBytes + 64 * 1024)]
     public async Task<IActionResult> Upload(Guid chatId, IFormFile file, CancellationToken ct)
     {
         if (await RequireManageAsync(chatId, ct) is { } denied)
             return denied;
 
-        var name = Path.GetFileName(file.FileName).Trim();
-        if (name.Length is 0 or > 200)
-            return Problem("The file name must be 1 to 200 characters.", statusCode: 400);
-        if (!SupportedFiles.Contains(name))
-            return Problem("Upload a PDF, DOCX, TXT or MD file.", statusCode: 400);
-        if (file.Length is 0 or > MaxFileBytes)
-            return Problem("The file must not be empty or larger than 10 MB.", statusCode: 400);
-        if (await db.ChatDocuments.CountAsync(d => d.ChatId == chatId, ct) >= MaxDocumentsPerChat)
-            return Problem($"A chat can hold {MaxDocumentsPerChat} documents.", statusCode: 400);
-        if (await db.ChatDocuments.AnyAsync(d => d.ChatId == chatId && d.FileName == name, ct))
-            return Problem("This chat already has a file with that name. Delete it first.", statusCode: 409);
-
-        if (await limits.CheckOwnerAsync(UserId, moreChats: 0, moreBytes: file.Length, ct) is { } reason)
-            return Problem(reason, statusCode: 400);
-        if (!await limits.TryUseUploadAsync(UserId, ct))
-            return Problem("You have reached today's upload limit. Try again tomorrow.", statusCode: 429);
-
-        using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer, ct);
-        db.ChatDocuments.Add(new ChatDocumentRow
-        {
-            Id = Guid.NewGuid(),
-            ChatId = chatId,
-            FileName = name,
-            Size = file.Length,
-            Content = buffer.ToArray(),
-            Status = DocumentStatus.Pending,
-            CreatedAt = DateTimeOffset.UtcNow
-        });
-        await db.SaveChangesAsync(ct);
-        return Accepted();
+        return await library.UploadAsync(file, UserId, chatId, ct) is { } refusal
+            ? Problem(refusal.Reason, statusCode: refusal.StatusCode)
+            : Accepted();
     }
 
-    [HttpDelete("{chatId:guid}/documents/{documentId:guid}")]
-    public async Task<IActionResult> DeleteDocument(Guid chatId, Guid documentId, CancellationToken ct)
+    /// <summary>Adds documents that are already in the repository.</summary>
+    [HttpPost("{chatId:guid}/documents/from-repository")]
+    public async Task<IActionResult> AddDocuments(Guid chatId, AddDocumentsRequest request, CancellationToken ct)
     {
         if (await RequireManageAsync(chatId, ct) is { } denied)
             return denied;
 
-        // Both ids, so a document of another chat can't be deleted through this one.
-        var deleted = await db.ChatDocuments.Where(d => d.ChatId == chatId && d.Id == documentId).ExecuteDeleteAsync(ct);
+        return await library.AddToChatAsync(chatId, request.DocumentIds, ct) is { } refusal
+            ? Problem(refusal.Reason, statusCode: refusal.StatusCode)
+            : NoContent();
+    }
+
+    [HttpDelete("{chatId:guid}/documents/{documentId:guid}")]
+    public async Task<IActionResult> RemoveDocument(Guid chatId, Guid documentId, CancellationToken ct)
+    {
+        if (await RequireManageAsync(chatId, ct) is { } denied)
+            return denied;
+
+        // It stays in the repository, and in the other chats that use it.
+        var deleted = await db.ChatDocuments.Where(l => l.ChatId == chatId && l.DocumentId == documentId).ExecuteDeleteAsync(ct);
         return deleted == 0 ? NotFound() : NoContent();
     }
 
@@ -211,8 +209,9 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
         if ((await FindAsync(chatId, ct)).Chat is null)
             return NotFound();
 
-        // Both ids, so a figure of another chat can't be read through this one.
-        var figure = await db.ChatFigures.SingleOrDefaultAsync(f => f.ChatId == chatId && f.Id == figureId, ct);
+        // Only from a document of this chat, so other figures can't be read through it.
+        var figure = await db.LibraryFigures.SingleOrDefaultAsync(f => f.Id == figureId
+            && db.ChatDocuments.Any(l => l.ChatId == chatId && l.DocumentId == f.DocumentId), ct);
         if (figure is null)
             return NotFound();
 
@@ -304,6 +303,8 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
             await Response.Body.FlushAsync(ct);
         }
 
+        UsageSource.Current = UsageSource.Chat(chatId);   // the tokens of this question count for this chat
+
         // Named while the answer is being written, so nobody waits for it.
         var naming = conversation is null ? namer.NameAsync(question, ct) : null;
 
@@ -339,7 +340,7 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, Chat
         {
             // The status code has already been sent, so the error travels in the stream.
             log.LogError(e, "chat answer failed");
-            await Send(new { error = "The answer failed. Try again." });
+            await Send(new { error = AiErrors.Explain(e) ?? "The answer failed. Try again." });
         }
     }
 

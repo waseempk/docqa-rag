@@ -22,7 +22,7 @@ public class ChunkRow
 
 public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : IdentityUserContext<AppUser>(options)
 {
-    // text-embedding-3-small produces 1536 numbers. A different model needs a migration.
+    // What text-embedding-3-small makes. Shorter vectors are filled up with zeros, longer ones need a migration.
     public const int EmbeddingSize = 1536;
 
     public DbSet<DocumentRow> Documents => Set<DocumentRow>();
@@ -30,12 +30,16 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
     public DbSet<ChatRow> Chats => Set<ChatRow>();
     public DbSet<ChatMemberRow> ChatMembers => Set<ChatMemberRow>();
     public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
-    public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
-    public DbSet<ChatFigureRow> ChatFigures => Set<ChatFigureRow>();
+    public DbSet<LibraryDocumentRow> LibraryDocuments => Set<LibraryDocumentRow>();
+    public DbSet<LibraryChunkRow> LibraryChunks => Set<LibraryChunkRow>();
+    public DbSet<LibraryFigureRow> LibraryFigures => Set<LibraryFigureRow>();
     public DbSet<ConversationRow> Conversations => Set<ConversationRow>();
     public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
     public DbSet<TicketRow> Tickets => Set<TicketRow>();
     public DbSet<UsageRow> Usage => Set<UsageRow>();
+    public DbSet<AiConnectionRow> AiConnections => Set<AiConnectionRow>();
+    public DbSet<AiModelRow> AiModels => Set<AiModelRow>();
+    public DbSet<AiUsageRow> AiUsage => Set<AiUsageRow>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -59,13 +63,23 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             m.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        model.Entity<ChatDocumentRow>(d =>
+        model.Entity<LibraryDocumentRow>(d =>
         {
-            d.ToTable("chat_documents");
+            d.ToTable("library_documents");
             d.Property(x => x.FileName).HasMaxLength(200);
-            d.HasIndex(x => new { x.ChatId, x.FileName }).IsUnique();
+            d.Property(x => x.EmbeddingModel).HasMaxLength(250);
+            d.HasIndex(x => x.FileName).IsUnique();
             d.HasIndex(x => x.Status);
-            d.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+            d.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Deleting a chat or a document removes the link, never the other side.
+        model.Entity<ChatDocumentRow>(l =>
+        {
+            l.ToTable("chat_documents");
+            l.HasKey(x => new { x.ChatId, x.DocumentId });
+            l.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+            l.HasOne<LibraryDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<ConversationRow>(c =>
@@ -84,18 +98,17 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             m.HasOne<ConversationRow>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        model.Entity<ChatChunkRow>(c =>
+        model.Entity<LibraryChunkRow>(c =>
         {
-            c.ToTable("chat_chunks");
+            c.ToTable("library_chunks");
             c.Property(x => x.Embedding).HasColumnType($"vector({EmbeddingSize})");
-            c.HasIndex(x => x.ChatId);
-            c.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            c.HasOne<LibraryDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        model.Entity<ChatFigureRow>(f =>
+        model.Entity<LibraryFigureRow>(f =>
         {
-            f.ToTable("chat_figures");
-            f.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            f.ToTable("library_figures");
+            f.HasOne<LibraryDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<TicketRow>(t =>
@@ -110,6 +123,25 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             u.ToTable("usage_counts");
             u.HasKey(x => new { x.UserId, x.Day, x.Kind });
             u.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<AiConnectionRow>(c =>
+        {
+            c.ToTable("ai_connections");
+            c.HasKey(x => x.Provider);
+        });
+
+        model.Entity<AiModelRow>(m =>
+        {
+            m.ToTable("ai_models");
+            m.HasKey(x => x.Purpose);
+        });
+
+        model.Entity<AiUsageRow>(u =>
+        {
+            u.ToTable("ai_usage");
+            u.Property(x => x.CostUsd).HasColumnType("numeric(18,9)");   // one short question costs far less than a cent
+            u.HasIndex(x => x.At);
         });
 
         // No link to the users table, so entries outlive the people in them.

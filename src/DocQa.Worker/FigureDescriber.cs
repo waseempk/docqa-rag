@@ -1,5 +1,5 @@
-using System.ClientModel;
 using DocQa.Application.Chats;
+using DocQa.Infrastructure.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using AiRole = Microsoft.Extensions.AI.ChatRole;
@@ -46,7 +46,7 @@ public class FigureDescriber(IChatClient chat, FigureOptions options, ILogger<Fi
             var text = response.Text.Replace("\0", "").Trim();
             return text.Length == 0 || text.StartsWith("SKIP", StringComparison.OrdinalIgnoreCase) ? null : figure with { Description = text };
         }
-        catch (ClientResultException e) when (e.Status == 400)
+        catch (PictureRefusedException)
         {
             log.LogWarning("the model refused a figure");   // the text of the document is still useful without it
             return null;

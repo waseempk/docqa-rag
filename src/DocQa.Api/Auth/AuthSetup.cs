@@ -11,6 +11,7 @@ namespace DocQa.Api.Auth;
 public static class Policies
 {
     public const string Admin = "admin";
+    public const string CreateChats = "create-chats";
     public const string SignedIn = "signed-in";   // also while a new password is still required
     public const string Login = "login";
     public const string Chat = "chat";
@@ -79,6 +80,7 @@ public static class AuthSetup
             // What a plain [Authorize] means: signed in, with a password only the user knows.
             .SetDefaultPolicy(Allowed(p => p))
             .AddPolicy(Policies.Admin, Allowed(p => p.RequireClaim(Claims.Admin)))
+            .AddPolicy(Policies.CreateChats, Allowed(p => p.RequireAssertion(c => c.User.HasClaim(x => x.Type is Claims.CreateChats or Claims.Admin))))
             .AddPolicy(Policies.SignedIn, p => p.RequireAuthenticatedUser());
 
         // Slows down password guessing, per client address.

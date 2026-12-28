@@ -17,6 +17,7 @@ RUN dotnet publish src/DocQa.Api -c Release -o /app && dotnet publish src/DocQa.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS worker
 WORKDIR /app
 COPY --from=build /worker ./
+RUN mkdir /secrets && chown $APP_UID /secrets
 USER $APP_UID
 ENTRYPOINT ["dotnet", "DocQa.Worker.dll"]
 
@@ -26,6 +27,6 @@ WORKDIR /app
 COPY --from=build /app ./
 COPY --from=web /web/dist ./wwwroot
 # Keys that protect the sign-in cookie, kept in a volume so restarts don't sign everyone out
-RUN mkdir /keys && chown $APP_UID /keys
+RUN mkdir /keys /secrets && chown $APP_UID /keys /secrets
 USER $APP_UID
 ENTRYPOINT ["dotnet", "DocQa.Api.dll"]

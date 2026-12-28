@@ -1,5 +1,6 @@
 using System.Text;
 using DocQa.Application.Rag;
+using DocQa.Infrastructure.AI;
 using DocQa.Infrastructure.Data;
 using DocQa.Worker;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,6 @@ public sealed class DocumentQueueTests : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
     private Factory _factory = null!;
-    private readonly Guid _chat = Guid.NewGuid();
 
     public async Task InitializeAsync()
     {
@@ -49,33 +49,32 @@ public sealed class DocumentQueueTests : IAsyncLifetime
         _factory = new Factory(_db.GetConnectionString());
         await using var db = _factory.CreateDbContext();
         db.Users.Add(new AppUser { Id = "u", DisplayName = "U" });
-        db.Chats.Add(new ChatRow { Id = _chat, Name = "c", OwnerId = "u" });
         await db.SaveChangesAsync();
     }
 
     public Task DisposeAsync() => _db.DisposeAsync().AsTask();
 
     private DocumentProcessor Worker(IEmbeddingGenerator<string, Embedding<float>> embedder) => new(
-        _factory, new IsolatedExtractor(), new FigureDescriber(new FakeModel(), new FigureOptions(), NullLogger<FigureDescriber>.Instance), embedder, new ChunkingOptions { Size = 600, Overlap = 100 },
+        _factory, new IsolatedExtractor(), new FigureDescriber(new FakeModel(), new FigureOptions(), NullLogger<FigureDescriber>.Instance), embedder, new ChunkingOptions { Size = 600, Overlap = 100 }, new FakeModels(),
         NullLogger<DocumentProcessor>.Instance);
 
     private async Task<Guid> AddAsync(string name, int attempts = 0, DateTimeOffset? lockedUntil = null)
     {
         await using var db = _factory.CreateDbContext();
-        var row = new ChatDocumentRow
+        var row = new LibraryDocumentRow
         {
-            Id = Guid.NewGuid(), ChatId = _chat, FileName = name, Content = Encoding.UTF8.GetBytes("text"),
+            Id = Guid.NewGuid(), UploadedById = "u", FileName = name, Content = Encoding.UTF8.GetBytes("text"),
             Attempts = attempts, LockedUntil = lockedUntil
         };
-        db.ChatDocuments.Add(row);
+        db.LibraryDocuments.Add(row);
         await db.SaveChangesAsync();
         return row.Id;
     }
 
-    private async Task<ChatDocumentRow> GetAsync(Guid id)
+    private async Task<LibraryDocumentRow> GetAsync(Guid id)
     {
         await using var db = _factory.CreateDbContext();
-        return await db.ChatDocuments.SingleAsync(d => d.Id == id);
+        return await db.LibraryDocuments.SingleAsync(d => d.Id == id);
     }
 
     [Fact]
@@ -88,8 +87,8 @@ public sealed class DocumentQueueTests : IAsyncLifetime
 
         await using var db = _factory.CreateDbContext();
         Assert.Equal(4, took.Count(t => t));
-        Assert.All(await db.ChatDocuments.ToListAsync(), d => Assert.Equal((DocumentStatus.Ready, 1), (d.Status, d.Attempts)));
-        Assert.Equal(4, await db.ChatChunks.CountAsync());
+        Assert.All(await db.LibraryDocuments.ToListAsync(), d => Assert.Equal((DocumentStatus.Ready, 1), (d.Status, d.Attempts)));
+        Assert.Equal(4, await db.LibraryChunks.CountAsync());
     }
 
     [Fact]
@@ -103,7 +102,7 @@ public sealed class DocumentQueueTests : IAsyncLifetime
             Assert.True(await worker.ProcessNextAsync(default));
             Assert.False(await worker.ProcessNextAsync(default));   // waiting for its next turn, or finished
             await using var db = _factory.CreateDbContext();
-            await db.ChatDocuments.ExecuteUpdateAsync(s => s.SetProperty(d => d.LockedUntil, DateTimeOffset.UtcNow.AddSeconds(-1)));
+            await db.LibraryDocuments.ExecuteUpdateAsync(s => s.SetProperty(d => d.LockedUntil, DateTimeOffset.UtcNow.AddSeconds(-1)));
         }
 
         var row = await GetAsync(id);
@@ -121,17 +120,22 @@ public sealed class DocumentQueueTests : IAsyncLifetime
         Assert.Equal(DocumentStatus.Failed, (await GetAsync(id)).Status);
     }
 
-    private sealed class Factory(string connection) : IDbContextFactory<DocQaDbContext>
+    [Fact]
+    public async Task A_document_waits_until_a_provider_is_set_up()
     {
-        public DocQaDbContext CreateDbContext() =>
-            new(new DbContextOptionsBuilder<DocQaDbContext>().UseNpgsql(connection, n => n.UseVector()).Options);
+        var id = await AddAsync("a.txt", attempts: DocumentProcessor.MaxAttempts - 1);
+        await Worker(new BrokenEmbeddings(new AiNotConfiguredException("not set up"))).ProcessNextAsync(default);
+
+        var row = await GetAsync(id);
+        Assert.Equal((DocumentStatus.Pending, DocumentProcessor.MaxAttempts - 1), (row.Status, row.Attempts));
+        Assert.True(row.LockedUntil > DateTimeOffset.UtcNow);
     }
 
-    private sealed class BrokenEmbeddings : IEmbeddingGenerator<string, Embedding<float>>
+    private sealed class BrokenEmbeddings(Exception? error = null) : IEmbeddingGenerator<string, Embedding<float>>
     {
         public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(IEnumerable<string> values,
             EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new HttpRequestException("secret detail");
+            throw error ?? new HttpRequestException("secret detail");
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
         public void Dispose() { }

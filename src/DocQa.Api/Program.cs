@@ -18,15 +18,18 @@ var supportKey = RequiredKey("Api:SupportKey");
 if (supportKey == serviceKey)
     throw new InvalidOperationException("Api:SupportKey must be different from Api:Key.");
 
-builder.Services.AddAi(builder.Configuration);
+builder.Services.AddAi(UsageSource.Programs);
 builder.Services.AddRag(builder.Configuration);
 builder.Services.AddAgent();
 builder.Services.AddUserAuth(builder.Configuration);
 builder.Services.AddChats();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Limits").Get<LimitOptions>() ?? new LimitOptions());
 builder.Services.AddScoped<Limits>();
+builder.Services.AddScoped<UserAccounts>();
+builder.Services.AddScoped<DocumentLibrary>();
 builder.Services.AddScoped<ChatOwnership>();
 builder.Services.AddScoped<AuditLog>();
+builder.Services.AddScoped<AiAdministration>();
 builder.Services.AddApiRateLimiting(builder.Configuration);
 
 builder.Services.AddProblemDetails();   // errors come back as short JSON, not stack traces

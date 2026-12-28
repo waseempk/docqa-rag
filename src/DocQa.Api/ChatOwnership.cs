@@ -17,8 +17,7 @@ public class ChatOwnership(DocQaDbContext db, Limits limits)
         if (!allowed)
             return "The new owner must be an active member of this chat who can create chats.";
 
-        var size = await db.ChatDocuments.Where(d => d.ChatId == chatId).SumAsync(d => d.Size, ct);
-        if (await limits.CheckOwnerAsync(newOwnerId, moreChats: 1, moreBytes: size, ct) is { } reason)
+        if (await limits.CheckChatsAsync(newOwnerId, ct) is { } reason)
             return reason;
 
         await db.Chats.Where(c => c.Id == chatId).ExecuteUpdateAsync(s => s.SetProperty(c => c.OwnerId, newOwnerId), ct);

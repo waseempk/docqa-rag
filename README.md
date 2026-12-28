@@ -1,199 +1,226 @@
-# DocQa: chat with your documents, with permissions, citations and evals
+# DocQa
 
-A .NET 10 and React application. People create chats, upload documents, add members and ask questions.
-Answers come only from that chat's documents and cite them. A separate API offers single-question answers and a
-support agent with tool guardrails.
+Chat with your documents and get answers that cite their sources. Built with .NET 10, React and PostgreSQL (pgvector).
 
-## Features
-- **Chats**: upload PDF, DOCX, TXT or MD (PDF citations show the page number); files are embedded in the background.
-- **Figures**: pictures and charts in PDF and DOCX files are found, described by the model so they can be searched, and shown under the answers that cite them.
-- **Conversations**: everyone can have several in each chat, private to them. A new one is named after its first question and can be renamed.
-- **Permissions**: admins manage users; some users can create chats; others can only ask.
-- **Answers**: streamed, cited, "I don't know" when the documents don't cover the question, private history.
-- **Agent API**: document search, order status and ticket drafts that a person approves.
-- **MCP server**: a read-only order lookup for MCP clients.
+- **Chats:** ask questions about PDF, DOCX, TXT and MD files. Answers are streamed, cite the file and page, and show the
+  charts and pictures they refer to.
+- **Repository:** documents are stored once and can be used in any chat.
+- **Permissions:** answers use only that chat's documents, and only its members can open it.
+- **Guardrails:** requests to summarise, list or copy out whole documents are refused.
+- **Settings:** OpenAI, Anthropic or a local OpenAI-compatible server, changed without a restart.
+- **Dashboard:** tokens and approximate cost per chat, for any period up to a year.
+- **For programs:** a question API, a support agent with human approval, and a read-only MCP server.
 
-## Run it with Docker
-You need Docker Desktop and an OpenAI API key.
+## Run it
+You need [Git](https://git-scm.com), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and an
+OpenAI API key or a local model server.
 
-```powershell
-Copy-Item .env.example .env
-```
+1. Get the code:
 
-Fill in every line of `.env`, then:
+   ```powershell
+   git clone https://github.com/waseempk/docqa-rag.git
+   ```
+   ```powershell
+   cd docqa-rag
+   ```
 
-```powershell
-docker compose up -d --build
-```
+2. Create your settings file:
 
-Open http://localhost:8080 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-| Container | What it does |
+3. Open `.env` and fill it in:
+
+   | Setting | Value |
+   | --- | --- |
+   | `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD` | Two different random values |
+   | `API_KEY`, `API_SUPPORT_KEY` | Two different random values, 16 characters or more |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Your first sign-in. The password needs 12 characters or more |
+   | `OPENAI_API_KEY` | Your key, or empty to set up a provider in step 6 |
+
+   This makes one random value. Run it once for each:
+
+   ```powershell
+   [guid]::NewGuid().ToString("N")
+   ```
+
+4. Build and start everything. The first time takes a few minutes:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+5. Open http://localhost:8080 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. They are only used to create the first
+   admin, so change the password later in the account menu, not in `.env`.
+
+6. If you left `OPENAI_API_KEY` empty, open **Settings**, add a provider and choose the models.
+
+7. Open **Chats**, create a chat, upload a document, wait until it is ready and ask a question.
+
+| To | Run |
 | --- | --- |
-| `migrate` | Updates the database, creates the limited account, then stops. |
-| `app` | Serves the web page and the API. |
-| `worker` | Reads and embeds uploaded files. |
-| `backup` | Saves a copy of the database every day and keeps 7 days. |
-| `db` | PostgreSQL with pgvector. |
+| See whether it runs (`migrate` stops when it is done) | `docker compose ps -a` |
+| Read the logs | `docker compose logs -f app worker` |
+| Update after getting new code | `docker compose up -d --build` |
+| Stop, and keep the data | `docker compose down` |
 
-### On a real server
-Point a domain at the server, set `SITE_ADDRESS=docqa.example.com` in `.env`, and open ports 80 and 443. Caddy gets the
-certificate, and the app then accepts HTTPS only.
+`docker compose down -v` also deletes every user, chat, document and backup.
+
+### On a server
+Point a domain at the server, open ports 80 and 443, and add `SITE_ADDRESS=docqa.example.com` to `.env`. The certificate is
+fetched automatically.
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 
 ### Backups
-List them, then restore one into a new database called `restored` to check it:
+The database is saved every day and kept for 7 days. Copy the files to another machine too.
 
 ```powershell
 docker compose exec backup ls -l /backups
 ```
+
+Restore one into a new database called `restored` to check it:
+
 ```powershell
 docker compose exec backup bash -c "createdb restored && pg_restore -d restored /backups/<file>.dump"
 ```
 
-Copy the files to another machine as well, because the volume is lost with the server.
+API keys entered in Settings can't be read from a backup alone. On another server, enter them again.
 
-## Roles
-| Action | Admin | Can create chats | Chat only |
+## AI providers
+| Provider | Answers | Search | Needs |
 | --- | --- | --- | --- |
-| Create users and set permissions | Yes | No | No |
-| Create a chat | Yes | Yes | No |
-| Upload, delete, add members | Own chats | Own chats | No |
-| Ask questions | Chats they belong to | Chats they belong to | Chats they belong to |
+| OpenAI | Yes | Yes | API key |
+| Anthropic | Yes | No | API key |
+| Local server, such as Ollama or LM Studio | Yes | Yes, up to 1536 numbers per vector | Address |
 
-An admin can't read a chat they aren't a member of. If an owner is disabled, an admin can hand the chat to one of its
-members. Everyone picks their own password the first time they sign in after an admin sets it.
+- From Docker, a server on the same computer is `http://host.docker.internal:<port>/v1`. Ollama uses port 11434.
+- Changing the search model prepares all documents again. A document can't be searched until that is done.
+- Costs use the prices in Settings. The list prices are from December 2026, so check them with the provider.
+- The guardrails were tested with `gpt-4o-mini`. Test them again if you choose another model.
 
-## Architecture
+## Who can do what
+| | Admin | Can create chats | Chat only |
+| --- | --- | --- | --- |
+| Ask questions in chats they belong to | Yes | Yes | Yes |
+| Create chats, use the repository | Yes | Yes | No |
+| Add people who can only ask | Yes | Yes | No |
+| Delete from the repository | Any document | Own uploads | No |
+| Users, Settings and Dashboard | Yes | No | No |
 
+Everyone who can create chats sees all documents in the repository and all users' names and emails. Nobody, not even an
+admin, can open a chat they don't belong to, but admins see all chat names on the dashboard.
+
+## How it works
 ```mermaid
 flowchart LR
-    B[React app] -->|cookie| A[ASP.NET Core API]
+    B[React app] --> A[API]
     P[Programs] -->|API key| A
     A --> DB[(PostgreSQL + pgvector)]
-    W[Worker process] -->|takes pending files| DB
-    W -->|one short-lived process per file| X[Text extractor]
-    W --> E[Embedding model]
-    A --> E
-    A --> L[Chat model]
+    W[Worker] -->|takes new files| DB
+    W --> M[AI models]
+    A --> M
 ```
 
-1. The API saves an upload and marks it pending. The worker, a separate process, takes it from the database, extracts
-   the text and figures, chunks and embeds the text and marks it ready. Several workers can run at once.
-   Each figure is one extra call to the chat model, at most `Figures:MaxPerDocument` (20) per file. Charts made in
-   Word are drawn from their own numbers and need no call.
-2. A question is embedded and compared only with the chunks of that chat, filtered in SQL.
-3. If nothing is close enough, the answer is "I don't know" and the chat model isn't called.
-4. Otherwise the best chunks go into a grounded prompt, and the answer streams back with its sources.
+1. The worker takes each upload, extracts text and figures in a separate process, and stores the text with its vectors.
+2. A question is checked by the guardrail, then compared only with the documents of that chat.
+3. If nothing is close enough, the answer is "I don't know". Otherwise the best passages go to the model.
 
-```
-src/
-  DocQa.Domain/          Entities (currently empty)
-  DocQa.Application/     RAG, chat answering, permission rules, agent, interfaces
-  DocQa.Infrastructure/  OpenAI, EF Core and pgvector, file text extraction
-  DocQa.Api/             Controllers, sign-in, limits, settings
-  DocQa.Worker/          Embeds files, updates the database, Data/ (sample documents)
-  DocQa.Mcp/             MCP server
-web/                     React and TypeScript front end
-tests/
-  DocQa.Tests/              Fast unit tests with fakes
-  DocQa.IntegrationTests/   Permissions, limits and the worker on a real Postgres in a container
-evals/DocQa.Evals/       Calls the running API and the real model
-```
+| Folder | Contents |
+| --- | --- |
+| `src/DocQa.Api` | Web API, sign-in, limits |
+| `src/DocQa.Application` | RAG, guardrails, agent |
+| `src/DocQa.Infrastructure` | AI providers, database |
+| `src/DocQa.Worker` | File processing, database updates, sample documents |
+| `src/DocQa.Mcp` | MCP server |
+| `web` | React front end |
+| `tests`, `evals` | Tests with a fake model, evals with the real one |
 
 ## Develop
-Needs the .NET 10 SDK, Node.js 24 and Docker. Set the secrets:
+You also need the .NET 10 SDK and Node.js 24. Do steps 1 to 3 above first, then:
 
-```powershell
-dotnet user-secrets set "OpenAI:ApiKey" "your key" --project src/DocQa.Api
-```
+1. Store the secrets, one command for each row:
 
-Set these the same way: `Api:Key`, `Api:SupportKey` (16 characters or more each), `Admin:Email`, `Admin:Password` (12 characters or more), and
-`ConnectionStrings:Postgres` (`Host=localhost;Port=5433;Database=docqa;Username=docqa;Password=<POSTGRES_PASSWORD>`).
+   ```powershell
+   dotnet user-secrets set "<name>" "<value>" --project src/DocQa.Api
+   ```
 
-```powershell
-docker compose up -d db
-```
-```powershell
-dotnet run --project src/DocQa.Worker -- migrate
-```
+   | Name | Value |
+   | --- | --- |
+   | `ConnectionStrings:Postgres` | `Host=localhost;Port=5433;Database=docqa;Username=docqa;Password=<POSTGRES_PASSWORD>` |
+   | `OpenAI:ApiKey` | Your key, optional |
+   | `Api:Key`, `Api:SupportKey` | As in `.env` |
+   | `Admin:Email`, `Admin:Password` | As in `.env` |
 
-Then, each in its own terminal:
+2. Start the database and create the tables:
 
-```powershell
-dotnet run --project src/DocQa.Api --launch-profile http
-```
-```powershell
-dotnet run --project src/DocQa.Worker
-```
-```powershell
-npm --prefix web install
-```
-```powershell
-npm --prefix web run dev
-```
+   ```powershell
+   docker compose up -d db
+   ```
+   ```powershell
+   dotnet run --project src/DocQa.Worker -- migrate
+   ```
 
-Open http://localhost:5173.
+3. Install the web packages:
 
-## Tests and evals
+   ```powershell
+   npm --prefix web install
+   ```
+
+4. Start these three, each in its own terminal, and open http://localhost:5173:
+
+   ```powershell
+   dotnet run --project src/DocQa.Api --launch-profile http
+   ```
+   ```powershell
+   dotnet run --project src/DocQa.Worker
+   ```
+   ```powershell
+   npm --prefix web run dev
+   ```
+
+### Tests
+Docker must be running. The model is faked, so this costs nothing:
 
 ```powershell
 dotnet test
 ```
 
-The integration tests need Docker. They fake the model, so they cost nothing.
-
-The evals call the real model. Raise `RateLimit:AskPerMinute` to 100, restart the API with the worker running, then:
+The evals call the real model and cost about $0.002. Set `RateLimit:AskPerMinute` to 100 in
+`src/DocQa.Api/appsettings.json`, start the API and the worker as above, then:
 
 ```powershell
-$env:DOCQA_API_KEY = "your Api:Key"
+$env:DOCQA_API_KEY = "<Api:Key>"
 ```
 ```powershell
 dotnet run --project evals/DocQa.Evals -- http://localhost:5046
 ```
 
-| Measure | Latest |
-| --- | --- |
-| Eval cases passed | 27/27 (12 answerable, 3 unanswerable, 5 attack, 7 agent) |
-| Average latency | About 1.6 s |
-| Cost per run | About $0.002 |
-| Models | `gpt-4o-mini`, `text-embedding-3-small` |
+Latest result: 27 of 27 passed with `gpt-4o-mini`, 1.6 seconds per answer on average.
 
 ## API for programs
-Send the key in `X-Api-Key`. These endpoints use the sample documents, not uploaded chats.
+Send the key in `X-Api-Key`. These use the sample documents, not the chats.
 
 | Endpoint | What it does |
 | --- | --- |
-| `GET /ask?q=...` | Answers from the sample documents. |
-| `GET /agent?q=...` | Runs the support agent and returns the answer and tool trace. |
-| `GET /tickets/drafts`, `POST /tickets/drafts/{id}/approve` | Support key only. |
-| `POST /stream` | Streams a plain chat answer. |
-| `GET /debug/chunks`, `GET /debug/search?q=...` | Only in Development. |
-| `GET /health` | No key needed. |
+| `GET /ask?q=...` | Answers a question |
+| `GET /agent?q=...` | Runs the support agent |
+| `POST /stream` | Streams a plain chat answer |
+| `GET /tickets/drafts`, `POST /tickets/drafts/{id}/approve` | Reviews the agent's tickets, support key only |
+| `GET /health` | Says whether the app runs, no key needed |
 
 ## Security
-- **Sign-in:** cookies are HttpOnly and SameSite Strict, and changes need a custom header. Five wrong passwords block that
-  email from that address for five minutes, without locking the owner out elsewhere.
-- **Isolation:** every chat search is filtered by chat, and membership is checked on each request.
-- **Uploads:** each file is read in its own process with a time limit, a memory limit and no secrets.
-- **Database:** the app and the worker use an account that can only read and write rows. It can't change the audit log.
-- **Limits:** chats, storage, uploads and questions per person. See `Limits` in `appsettings.json`.
-- **Browser:** a content security policy allows only this site's own scripts. Answers are formatted from Markdown with raw
-  HTML, links and images removed.
-- **Prompt injection:** retrieved text is treated as data and can't close its own tag. No prompt fully prevents injection,
-  so permissions and human approval limit the damage.
-- **Admin changes** are recorded and shown on the Users page.
-
-`evals/DocQa.Evals/Attacks/` holds deliberate attack files for the evals. Release builds leave them out.
+- Membership is checked on every request, and every search is limited to the chat's documents in the database query.
+- Files are read in a separate process with time and memory limits and no secrets.
+- API keys are encrypted and never sent to the browser. Admin changes are logged.
+- The app's database account can't change tables or the log.
+- Sign-in attempts, questions, uploads and storage are limited. See `Limits` in `appsettings.json`.
+- No prompt fully stops prompt injection or a cleverly worded request, so permissions don't depend on the model.
 
 ## Limitations
-- One web instance: the sign-in and API rate limits are kept in its memory.
-- No password reset by email, single sign-on, virus scanning or reading of scanned images.
-- Backups stay on the same server until you copy them.
-- No vector index; search compares every chunk in a chat.
-
-## Next
-- Deployment, OpenTelemetry tracing, an HNSW index, and rewriting follow-up questions before search.
+- One web instance, because rate limits are kept in memory.
+- No password reset by email, single sign-on, virus scanning or reading of scanned pages.
+- Search compares every passage in a chat, without a vector index.

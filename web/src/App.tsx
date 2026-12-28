@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import { api, type User } from './api'
 import Chats from './Chats'
+import Dashboard from './Dashboard'
+import Documents from './Documents'
 import Login from './Login'
+import Logo from './Logo'
 import Menu from './Menu'
 import Password from './Password'
+import Settings from './Settings'
 import Users from './Users'
 
 export default function App() {
   // undefined: still checking. null: signed out.
   const [me, setMe] = useState<User | null | undefined>(undefined)
-  const [page, setPage] = useState<'chats' | 'users' | 'password'>('chats')
+  const [chosen, setPage] = useState<'chats' | 'documents' | 'users' | 'dashboard' | 'settings' | 'password' | null>(null)
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'light')
 
   useEffect(() => {
@@ -25,21 +29,26 @@ export default function App() {
 
   async function signOut() {
     await api('POST', '/api/auth/logout').catch(() => {})
-    setPage('chats')
+    setPage(null)
     setMe(null)
   }
 
+  const page = chosen ?? (me.isAdmin ? 'dashboard' : 'chats') // the first page after signing in
+  const canCreate = me.canCreateChats || me.isAdmin
   const nextTheme = theme === 'light' ? 'dark' : 'light'
 
   // Hiding a link is only convenience. The server checks permissions on every request.
   return (
     <div className="shell">
       <header className="topbar">
-        <strong className="brand"><span className="logo" aria-hidden="true">D</span>DocQa</strong>
+        <strong className="brand"><Logo />DocQa</strong>
         <nav>
           {!me.mustChangePassword && <>
+            {me.isAdmin && <button className="tab" aria-current={page === 'dashboard' ? 'page' : undefined} onClick={() => setPage('dashboard')}>Dashboard</button>}
             <button className="tab" aria-current={page === 'chats' ? 'page' : undefined} onClick={() => setPage('chats')}>Chats</button>
+            {canCreate && <button className="tab" aria-current={page === 'documents' ? 'page' : undefined} onClick={() => setPage('documents')}>Documents</button>}
             {me.isAdmin && <button className="tab" aria-current={page === 'users' ? 'page' : undefined} onClick={() => setPage('users')}>Users</button>}
+            {me.isAdmin && <button className="tab" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>Settings</button>}
           </>}
         </nav>
         <Menu
@@ -58,6 +67,12 @@ export default function App() {
           <Password me={me} onChanged={setMe} />
         ) : page === 'users' && me.isAdmin ? (
           <Users me={me} />
+        ) : page === 'dashboard' && me.isAdmin ? (
+          <Dashboard />
+        ) : page === 'settings' && me.isAdmin ? (
+          <Settings />
+        ) : page === 'documents' && canCreate ? (
+          <Documents />
         ) : (
           <Chats me={me} />
         )}

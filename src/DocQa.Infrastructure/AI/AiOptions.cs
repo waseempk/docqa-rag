@@ -1,43 +1,26 @@
-using Microsoft.Extensions.Configuration;
-
 namespace DocQa.Infrastructure.AI;
 
-/// <summary>Bound from the "Ai" configuration section.</summary>
-public class AiOptions
+/// <summary>A key and, for a local server, its address.</summary>
+public record AiConnection(string? ApiKey, string? Endpoint = null)
 {
-    public const string SectionName = "Ai";
-
-    public AiModelOptions Chat { get; set; } = new();
-    public AiModelOptions Embeddings { get; set; } = new();
-
-    public static AiOptions From(IConfiguration configuration) => new()
-    {
-        Chat = AiModelOptions.From(configuration.GetSection($"{SectionName}:Chat")),
-        Embeddings = AiModelOptions.From(configuration.GetSection($"{SectionName}:Embeddings"))
-    };
+    public override string ToString() => $"AiConnection {{ Endpoint = {Endpoint} }}";   // never the key, in any log
 }
 
-/// <summary>Which provider and model to use for one capability (chat or embeddings).</summary>
-public class AiModelOptions
+/// <summary>A model and its price in US dollars per million tokens.</summary>
+public record AiModel(string Provider, string Model, decimal PriceIn, decimal PriceOut)
 {
-    /// <summary>Provider name, e.g. "OpenAI". Must match an <see cref="IAiProvider.Name"/>.</summary>
-    public string Provider { get; set; } = "";
-
-    public string Model { get; set; } = "";
-
-    /// <summary>
-    /// Optional. If empty, falls back to the "{Provider}:ApiKey" setting (e.g. OpenAI:ApiKey in user secrets).
-    /// </summary>
-    public string? ApiKey { get; set; }
-
-    /// <summary>Optional custom endpoint (proxy, Azure, or any OpenAI-compatible server).</summary>
-    public string? Endpoint { get; set; }
-
-    public static AiModelOptions From(IConfigurationSection section) => new()
-    {
-        Provider = section["Provider"] ?? "",
-        Model = section["Model"] ?? "",
-        ApiKey = section["ApiKey"],
-        Endpoint = section["Endpoint"]
-    };
+    public string Id => $"{Provider}:{Model}";
+    public decimal CostUsd(long tokensIn, long tokensOut) => Application.Rag.Cost.Usd(tokensIn, tokensOut, PriceIn, PriceOut);
 }
+
+/// <summary>The settings in use at one moment.</summary>
+public record AiSettings(AiModel Chat, AiModel Embeddings, IReadOnlyDictionary<string, AiConnection> Connections)
+{
+    public AiConnection ConnectionOf(AiModel model) => Connections.GetValueOrDefault(model.Provider) ?? new(null);
+}
+
+/// <summary>The message is written for the person who reads it on the screen.</summary>
+public class AiNotConfiguredException(string message) : Exception(message);
+
+/// <summary>The model can't or won't look at a picture. Trying again doesn't help.</summary>
+public class PictureRefusedException(Exception inner) : Exception("The model did not accept the picture.", inner);

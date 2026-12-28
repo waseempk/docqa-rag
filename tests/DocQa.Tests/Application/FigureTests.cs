@@ -108,7 +108,7 @@ public class FigureTests
         return output.ToArray();
     }
 
-    private static byte[] OnePagePdf(string drawing)
+    internal static byte[] OnePagePdf(string drawing)
     {
         drawing = "BT /F1 12 Tf 60 750 Td (Some text) Tj ET\n" + drawing;
         string[] objects =

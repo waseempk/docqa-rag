@@ -9,7 +9,7 @@ public sealed class IngestorTests : IDisposable
     private readonly FakeVectorStore _store = new();
     private readonly FakeEmbedder _embedder = new();
 
-    private Ingestor Create() => new(_embedder, _store, new ChunkingOptions { Size = 600, Overlap = 100 });
+    private Ingestor Create() => new(_embedder, _store, new ChunkingOptions { Size = 600, Overlap = 100 }, new FakeModels());
 
     private void Write(string name, string text) => File.WriteAllText(Path.Combine(_folder, name), text);
 

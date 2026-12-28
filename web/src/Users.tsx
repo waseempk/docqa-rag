@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import AdminExtras from './AdminExtras'
 import { api, type User } from './api'
+import Dialog, { type DialogRequest } from './Dialog'
 
 const blank = { email: '', displayName: '', password: '', isAdmin: false, canCreateChats: false, isActive: true }
 type Form = typeof blank & { id?: string }
@@ -8,6 +9,7 @@ type Form = typeof blank & { id?: string }
 export default function Users({ me }: { me: User }) {
   const [users, setUsers] = useState<User[]>([])
   const [form, setForm] = useState<Form | null>(null)
+  const [dialog, setDialog] = useState<DialogRequest | null>(null)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
 
@@ -16,6 +18,31 @@ export default function Users({ me }: { me: User }) {
 
   const set = (change: Partial<Form>) => setForm(current => ({ ...current!, ...change }))
   const open = (next: Form) => { setError(''); setForm(next) }
+
+  async function setActive({ id, displayName, isAdmin, canCreateChats }: User, isActive: boolean) {
+    await api('PUT', `/api/admin/users/${id}`, { displayName, isAdmin, canCreateChats, isActive, password: null })
+    setForm(null) // it may hold the old state of this user
+    await load()
+    setVersion(v => v + 1)
+  }
+
+  async function disable(u: User) {
+    setError('')
+    try {
+      const chats = await api<{ name: string; isOwner: boolean }[]>('GET', `/api/admin/users/${u.id}/chats`)
+      const owns = chats.some(c => c.isOwner)
+      setDialog({
+        title: `Disable ${u.displayName}?`,
+        text: `They are signed out at once and can't sign in${chats.length === 0 ? '. They are not in any chat.' : `, so they lose access to ${chats.length === 1 ? 'this chat' : `these ${chats.length} chats`}.`} Their documents and conversations are kept, and you can enable them again.${owns ? ' Nobody can manage the chats they own until you choose a new owner on this page.' : ''}`,
+        list: chats.length > 0 ? chats.map(c => c.isOwner ? `${c.name} (owner)` : c.name) : undefined,
+        action: 'Disable',
+        danger: true,
+        onConfirm: () => setActive(u, false),
+      })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -52,7 +79,6 @@ export default function Users({ me }: { me: User }) {
           </label>
           <label className="check"><input type="checkbox" checked={form.canCreateChats} onChange={e => set({ canCreateChats: e.target.checked })} />Can create chats</label>
           <label className="check"><input type="checkbox" checked={form.isAdmin} disabled={form.id === me.id} onChange={e => set({ isAdmin: e.target.checked })} />Administrator</label>
-          {form.id && <label className="check"><input type="checkbox" checked={form.isActive} disabled={form.id === me.id} onChange={e => set({ isActive: e.target.checked })} />Active</label>}
           <div className="actions">
             <button type="button" onClick={() => setForm(null)}>Cancel</button>
             <button className="primary">Save</button>
@@ -60,6 +86,7 @@ export default function Users({ me }: { me: User }) {
         </form>
       )}
 
+      {dialog && <Dialog request={dialog} onClose={() => setDialog(null)} />}
       {error && <p className="error" role="alert">{error}</p>}
 
       <ul className="users">
@@ -72,6 +99,7 @@ export default function Users({ me }: { me: User }) {
               <span className="tag">{u.canCreateChats ? 'Create chats' : 'Chat only'}</span>
             </div>
             <button onClick={() => open({ ...u, password: '' })}>Edit</button>
+            {u.id !== me.id && <button onClick={() => u.isActive ? disable(u) : setActive(u, true).catch(e => setError(e.message))}>{u.isActive ? 'Disable' : 'Enable'}</button>}
           </li>
         ))}
       </ul>

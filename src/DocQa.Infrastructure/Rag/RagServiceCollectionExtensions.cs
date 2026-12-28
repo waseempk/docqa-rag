@@ -19,13 +19,12 @@ public static class RagServiceCollectionExtensions
         };
         chunking.Validate();
 
-        // Retrieval and pricing: optional, the defaults on RagOptions apply when a key is missing.
+        // Retrieval: optional, the defaults on RagOptions apply when a key is missing.
         var rag = new RagOptions();
         rag.TopK = ReadInt(configuration, $"{RagOptions.SectionName}:TopK", rag.TopK);
+        rag.ChatTopK = ReadInt(configuration, $"{RagOptions.SectionName}:ChatTopK", rag.ChatTopK);
         rag.MinScore = ReadFloat(configuration, $"{RagOptions.SectionName}:MinScore", rag.MinScore);
         rag.MaxOutputTokens = ReadInt(configuration, $"{RagOptions.SectionName}:MaxOutputTokens", rag.MaxOutputTokens);
-        rag.PriceInPerMillion = ReadDecimal(configuration, $"{RagOptions.SectionName}:PriceInPerMillion", rag.PriceInPerMillion);
-        rag.PriceOutPerMillion = ReadDecimal(configuration, $"{RagOptions.SectionName}:PriceOutPerMillion", rag.PriceOutPerMillion);
         rag.Validate();
 
         services.AddSingleton(chunking);
@@ -45,9 +44,6 @@ public static class RagServiceCollectionExtensions
 
     private static float ReadFloat(IConfiguration configuration, string key, float fallback) =>
         Read(configuration, key, fallback, (string s, out float v) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v));
-
-    private static decimal ReadDecimal(IConfiguration configuration, string key, decimal fallback) =>
-        Read(configuration, key, fallback, (string s, out decimal v) => decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v));
 
     private delegate bool TryParse<T>(string text, out T value);
 

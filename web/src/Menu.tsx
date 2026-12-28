@@ -29,7 +29,7 @@ export default function Menu({ button, label, header, items, plain }: { button: 
         <div className="menu-list">
           {header && <div className="menu-header">{header}</div>}
           {items.map(item => (
-            <button key={item.label} className={item.danger ? 'danger' : ''} onClick={() => { setOpen(false); item.onSelect() }}>{item.label}</button>
+            <button key={item.label} className={item.danger ? 'danger' : ''} onClick={() => { setOpen(false); trigger.current?.focus(); item.onSelect() }}>{item.label}</button>
           ))}
         </div>
       )}
