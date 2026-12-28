@@ -1,22 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Answer from './Answer'
-import { api, ask, type Citation, type Message } from './api'
+import { api, ask, type Message } from './api'
+import Evidence from './Evidence'
 
-const suggestions = ['Summarise these documents', 'What are the key points?', 'List any dates or deadlines']
+const suggestions = ['Summarise these documents', 'What are the key points?', 'Show me the charts and figures']
 
-/** One line per file and page, with the citation numbers that point there. */
-function groupSources(citations: Citation[]) {
-  const groups = new Map<string, { fileName: string; page?: number | null; numbers: number[] }>()
-  for (const c of citations) {
-    const key = `${c.fileName}|${c.page ?? ''}`
-    const group = groups.get(key) ?? { fileName: c.fileName, page: c.page, numbers: [] }
-    group.numbers.push(c.n)
-    groups.set(key, group)
-  }
-  return [...groups.values()]
-}
+type Props = { chatId: string; me: string; ready: boolean; onAddDocuments?: () => void }
 
-export default function ChatThread({ chatId, ready }: { chatId: string; ready: boolean }) {
+export default function ChatThread({ chatId, me, ready, onAddDocuments }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
   const [streaming, setStreaming] = useState<string | null>(null) // the answer arriving now
@@ -53,59 +44,33 @@ export default function ChatThread({ chatId, ready }: { chatId: string; ready: b
     send(question.trim())
   }
 
-  async function clear() {
-    try {
-      await api('DELETE', url)
-      setMessages([])
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
   return (
     <>
       <div className="thread" aria-live="polite">
         {messages.length === 0 && !busy && (
-          <div className="empty">
-            <h2>{ready ? 'Ask about these documents' : 'No documents are ready yet'}</h2>
-            {ready && (
+          ready ? (
+            <div className="empty">
+              <h2>What do you want to know?</h2>
+              <p className="muted">Ask in your own words, or start with one of these.</p>
               <div className="suggestions">
                 {suggestions.map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}
               </div>
-            )}
-          </div>
-        )}
-        {messages.map((m, i) =>
-          m.fromUser ? (
-            <div key={i} className="msg mine">{m.text}</div>
-          ) : (
-            <div key={i} className="reply">
-              <span className="logo" aria-hidden="true">D</span>
-              <div className="msg">
-                <Answer text={m.text} />
-                {m.citations.length > 0 && (
-                  <div className="sources">
-                    <span className="muted">Sources</span>
-                    <ul>
-                      {groupSources(m.citations).map(s => (
-                        <li key={`${s.fileName}|${s.page}`}>
-                          <span className="numbers">{s.numbers.map(n => `[${n}]`).join('')}</span>
-                          <span className="file">{s.fileName}</span>
-                          {s.page != null && <span className="page">Page {s.page}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
             </div>
-          ),
+          ) : (
+            <div className="empty">
+              <h2>No documents are ready yet</h2>
+              <p className="muted">{onAddDocuments ? 'Add a file and you can ask about it in a few seconds.' : 'The owner of this chat has to add documents first.'}</p>
+              {onAddDocuments && <button className="primary" onClick={onAddDocuments}>Add documents</button>}
+            </div>
+          )
         )}
+        {messages.map((m, i) => m.fromUser
+          ? <Turn key={i} mine name="You" initial={me}><p>{m.text}</p></Turn>
+          : <Reply key={i} chatId={chatId} message={m} />)}
         {busy && (
-          <div className="reply">
-            <span className="logo" aria-hidden="true">D</span>
-            <div className="msg">{streaming ? <Answer text={streaming} /> : <span className="muted">Thinking…</span>}</div>
-          </div>
+          <Turn name="DocQa AI" initial="D">
+            {streaming ? <Answer text={streaming} /> : <p className="muted">Reading the documents…</p>}
+          </Turn>
         )}
         <div ref={end} />
       </div>
@@ -113,11 +78,43 @@ export default function ChatThread({ chatId, ready }: { chatId: string; ready: b
       <div className="composer">
         {error && <p className="error" role="alert">{error}</p>}
         <form onSubmit={submit}>
-          <input aria-label="Your question" placeholder="Ask about these documents…" maxLength={1000} value={question} onChange={e => setQuestion(e.target.value)} />
-          <button className="primary" disabled={busy}>Send</button>
+          <input aria-label="Your question" placeholder="Ask about these documents" maxLength={1000} value={question} onChange={e => setQuestion(e.target.value)} />
+          <button className="primary" disabled={busy || !question.trim()}>Ask</button>
         </form>
-        {messages.length > 0 && <button className="link" onClick={clear} disabled={busy}>Clear my history</button>}
+        <p className="muted">Answers use only this chat's documents. Your questions are private to you.</p>
       </div>
     </>
+  )
+}
+
+function Turn({ name, initial, mine, children }: { name: string; initial: string; mine?: boolean; children: ReactNode }) {
+  return (
+    <article className={mine ? 'turn mine' : 'turn'}>
+      <span className={mine ? 'avatar' : 'logo'} aria-hidden="true">{initial}</span>
+      <div className="body">
+        <h2>{name}</h2>
+        {children}
+      </div>
+    </article>
+  )
+}
+
+function Reply({ chatId, message }: { chatId: string; message: Message }) {
+  const [active, setActive] = useState<number | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+
+  function cite(n: number) {
+    setActive(n)
+    // After the highlight is drawn: a cited figure if there is one, otherwise the line in the list.
+    requestAnimationFrame(() => root.current?.querySelector('figure.active, li.active')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+
+  return (
+    <Turn name="DocQa AI" initial="D">
+      <div ref={root}>
+        <Answer text={message.text} onCite={cite} />
+        {message.citations.length > 0 && <Evidence chatId={chatId} citations={message.citations} active={active} />}
+      </div>
+    </Turn>
   )
 }

@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-export type Citation = { n: number; fileName: string; page?: number | null }
+export type Citation = { n: number; fileName: string; page?: number | null; figureId?: string | null }
 export type Message = { fromUser: boolean; text: string; citations: Citation[] }
 
 /** Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */
@@ -74,6 +74,6 @@ export type ChatDetails = {
   id: string
   name: string
   canManage: boolean
-  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; chunkCount: number }[]
+  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; figureCount: number }[]
   members: Member[]
 }

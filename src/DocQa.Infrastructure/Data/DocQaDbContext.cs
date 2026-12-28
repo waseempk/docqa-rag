@@ -31,6 +31,7 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
     public DbSet<ChatMemberRow> ChatMembers => Set<ChatMemberRow>();
     public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
     public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
+    public DbSet<ChatFigureRow> ChatFigures => Set<ChatFigureRow>();
     public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
     public DbSet<TicketRow> Tickets => Set<TicketRow>();
     public DbSet<UsageRow> Usage => Set<UsageRow>();
@@ -80,6 +81,12 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             c.Property(x => x.Embedding).HasColumnType($"vector({EmbeddingSize})");
             c.HasIndex(x => x.ChatId);
             c.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChatFigureRow>(f =>
+        {
+            f.ToTable("chat_figures");
+            f.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<TicketRow>(t =>

@@ -1,5 +1,5 @@
 using DocQa.Application.Chats;
-using DocQa.Infrastructure.Chats;
+using DocQa.Worker;
 
 namespace DocQa.Tests.Application;
 
@@ -20,11 +20,9 @@ public class ChatAccessTests
     [Fact]
     public void Text_files_are_read_and_other_types_are_rejected()
     {
-        var extractor = new TextExtractor();
-
-        var page = Assert.Single(extractor.Extract("a.txt", "hello"u8.ToArray()));
+        var page = Assert.Single(FileReader.Read(".txt", "hello"u8.ToArray()).Pages);
         Assert.Equal("hello", page.Text);
         Assert.Null(page.Page);
-        Assert.False(extractor.Supports("a.exe"));
+        Assert.False(SupportedFiles.Contains("a.exe"));
     }
 }

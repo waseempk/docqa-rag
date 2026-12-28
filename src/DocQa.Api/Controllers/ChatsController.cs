@@ -14,7 +14,7 @@ namespace DocQa.Api.Controllers;
 [ApiController]
 [Route("api/chats")]
 [Authorize]
-public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITextExtractor extractor, ChatAnswerer answerer,
+public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ChatAnswerer answerer,
     Limits limits, ChatOwnership ownership, ILogger<ChatsController> log) : ControllerBase
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
@@ -69,7 +69,7 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         var documents = await db.ChatDocuments
             .Where(d => d.ChatId == chatId)
             .OrderBy(d => d.FileName)
-            .Select(d => new { d.Id, d.FileName, d.Size, d.Status, d.Error, d.ChunkCount })   // not the file bytes
+            .Select(d => new { d.Id, d.FileName, d.Size, d.Status, d.Error, Figures = db.ChatFigures.Count(f => f.DocumentId == d.Id) })   // not the file bytes
             .ToListAsync(ct);
 
         var manage = ChatAccess.CanManage(role, CanCreate);
@@ -85,7 +85,7 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
             : [];
 
         return Ok(new ChatDetails(chat.Id, chat.Name, manage,
-            documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Size, d.Status.ToString(), d.Error, d.ChunkCount)).ToList(),
+            documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Size, d.Status.ToString(), d.Error, d.Figures)).ToList(),
             members));
     }
 
@@ -164,7 +164,7 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         var name = Path.GetFileName(file.FileName).Trim();
         if (name.Length is 0 or > 200)
             return Problem("The file name must be 1 to 200 characters.", statusCode: 400);
-        if (!extractor.Supports(name))
+        if (!SupportedFiles.Contains(name))
             return Problem("Upload a PDF, DOCX, TXT or MD file.", statusCode: 400);
         if (file.Length is 0 or > MaxFileBytes)
             return Problem("The file must not be empty or larger than 10 MB.", statusCode: 400);
@@ -203,6 +203,21 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         // Both ids, so a document of another chat can't be deleted through this one.
         var deleted = await db.ChatDocuments.Where(d => d.ChatId == chatId && d.Id == documentId).ExecuteDeleteAsync(ct);
         return deleted == 0 ? NotFound() : NoContent();
+    }
+
+    [HttpGet("{chatId:guid}/figures/{figureId:guid}")]
+    public async Task<IActionResult> Figure(Guid chatId, Guid figureId, CancellationToken ct)
+    {
+        if ((await FindAsync(chatId, ct)).Chat is null)
+            return NotFound();
+
+        // Both ids, so a figure of another chat can't be read through this one.
+        var figure = await db.ChatFigures.SingleOrDefaultAsync(f => f.ChatId == chatId && f.Id == figureId, ct);
+        if (figure is null)
+            return NotFound();
+
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";   // a picture, never a page
+        return File(figure.Content, figure.MediaType);
     }
 
     [HttpGet("{chatId:guid}/messages")]

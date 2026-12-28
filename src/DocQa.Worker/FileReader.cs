@@ -6,21 +6,24 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
-namespace DocQa.Infrastructure.Chats;
+namespace DocQa.Worker;
 
-public class TextExtractor : ITextExtractor
+/// <summary>Reads the text and the figures of a file. Runs only in the isolated child process.</summary>
+public static class FileReader
 {
     // A small file can expand into a huge amount of text, and every character costs money to embed.
     public const int MaxCharacters = 500_000;
+    public const int MaxFigures = 40;   // a safety stop; the worker describes fewer, see FigureOptions
 
-    private static readonly string[] Extensions = [".txt", ".md", ".pdf", ".docx"];
+    private const int ContextLength = 1500;
+    private static string First(string text) => text[..Math.Min(text.Length, ContextLength)];
+    private static string Last(StringBuilder text) =>
+        text.ToString(Math.Max(0, text.Length - ContextLength), Math.Min(text.Length, ContextLength));
 
-    public bool Supports(string fileName) =>
-        Extensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
-
-    public IReadOnlyList<PageText> Extract(string fileName, byte[] content)
+    public static FileContent Read(string extension, byte[] content)
     {
         var pages = new List<PageText>();
+        var figures = new List<Figure>();
         var text = new StringBuilder();
         var total = 0;
 
@@ -41,15 +44,21 @@ public class TextExtractor : ITextExtractor
             text.Clear();
         }
 
-        switch (Path.GetExtension(fileName).ToLowerInvariant())
+        switch (extension.ToLowerInvariant())
         {
             case ".pdf":
                 using (var pdf = PdfDocument.Open(content))
+                {
+                    var finder = new PdfFigures(content);
                     foreach (var page in pdf.GetPages())
                     {
-                        Append(ContentOrderTextExtractor.GetText(page));
+                        var pageText = ContentOrderTextExtractor.GetText(page);
+                        Append(pageText);
                         Flush(page.Number);
+                        if (figures.Count < MaxFigures)
+                            figures.AddRange(finder.On(page).Select(f => f with { Context = First(pageText) }));
                     }
+                }
                 break;
 
             case ".docx":
@@ -58,7 +67,12 @@ public class TextExtractor : ITextExtractor
                 {
                     while (reader.Read())
                         if (reader.ElementType == typeof(Paragraph) && reader.IsStartElement)
-                            Append(((Paragraph)reader.LoadCurrentElement()!).InnerText);
+                        {
+                            var paragraph = (Paragraph)reader.LoadCurrentElement()!;
+                            Append(paragraph.InnerText);
+                            if (figures.Count < MaxFigures)
+                                figures.AddRange(WordFigures.In(paragraph, word.MainDocumentPart!).Select(f => f with { Context = Last(text) }));
+                        }
                 }
                 break;
 
@@ -68,6 +82,6 @@ public class TextExtractor : ITextExtractor
         }
 
         Flush(null);   // formats without pages arrive here in one piece
-        return pages;
+        return new FileContent(pages, figures.Take(MaxFigures).ToList());
     }
 }

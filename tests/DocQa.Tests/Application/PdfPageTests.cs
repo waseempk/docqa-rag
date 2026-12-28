@@ -1,5 +1,5 @@
 using System.Text;
-using DocQa.Infrastructure.Chats;
+using DocQa.Worker;
 
 namespace DocQa.Tests.Application;
 
@@ -8,7 +8,7 @@ public class PdfPageTests
     [Fact]
     public void Each_pdf_page_keeps_its_page_number()
     {
-        var pages = new TextExtractor().Extract("a.pdf", TwoPagePdf("First page", "Second page"));
+        var pages = FileReader.Read(".pdf", TwoPagePdf("First page", "Second page")).Pages;
 
         Assert.Equal([1, 2], pages.Select(p => p.Page!.Value));
         Assert.Contains("Second", pages[1].Text);

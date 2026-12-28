@@ -15,6 +15,7 @@ namespace DocQa.Worker;
 public class DocumentProcessor(
     IDbContextFactory<DocQaDbContext> factory,
     IsolatedExtractor extractor,
+    FigureDescriber describer,
     IEmbeddingGenerator<string, Embedding<float>> embedder,
     ChunkingOptions chunking,
     ILogger<DocumentProcessor> log) : BackgroundService
@@ -105,14 +106,26 @@ public class DocumentProcessor(
 
     private async Task EmbedAsync(DocQaDbContext db, ChatDocumentRow document, CancellationToken ct)
     {
-        var pages = await extractor.ExtractAsync(document.FileName, document.Content, ct);
+        var (pages, found) = await extractor.ExtractAsync(document.FileName, document.Content, ct);
         if (pages.Count == 0)
             throw new InvalidDataException("No text found. Scanned images are not supported.");
 
         // Each page is split on its own, so every chunk has exactly one page number.
         var pieces = pages
-            .SelectMany(p => Chunker.Split(p.Text, chunking.Size, chunking.Overlap).Select(t => (p.Page, Text: t)))
+            .SelectMany(p => Chunker.Split(p.Text, chunking.Size, chunking.Overlap).Select(t => (p.Page, Text: t, FigureId: (Guid?)null)))
             .ToList();
+
+        // A figure is searched by its description, and shown when an answer cites it.
+        foreach (var figure in await describer.DescribeAsync(found, ct))
+        {
+            var id = Guid.NewGuid();
+            db.ChatFigures.Add(new ChatFigureRow
+            {
+                Id = id, ChatId = document.ChatId, DocumentId = document.Id, MediaType = figure.MediaType, Content = figure.Content
+            });
+            pieces.Add((figure.Page, "Figure: " + figure.Description, id));
+        }
+
         var index = 0;
         foreach (var batch in pieces.Chunk(BatchSize))
         {
@@ -124,6 +137,7 @@ public class DocumentProcessor(
                     DocumentId = document.Id,
                     Index = index++,
                     Page = batch[i].Page,
+                    FigureId = batch[i].FigureId,
                     Text = batch[i].Text,
                     Embedding = new Vector(embeddings[i].Vector)
                 });

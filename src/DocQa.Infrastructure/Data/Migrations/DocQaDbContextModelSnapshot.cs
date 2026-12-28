@@ -150,6 +150,9 @@ namespace DocQa.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("vector(1536)");
 
+                    b.Property<Guid?>("FigureId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Index")
                         .HasColumnType("integer");
 
@@ -216,6 +219,33 @@ namespace DocQa.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("chat_documents", (string)null);
+                });
+
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ChatFigureRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.ToTable("chat_figures", (string)null);
                 });
 
             modelBuilder.Entity("DocQa.Infrastructure.Data.ChatMemberRow", b =>
@@ -473,6 +503,15 @@ namespace DocQa.Infrastructure.Data.Migrations
                     b.HasOne("DocQa.Infrastructure.Data.ChatRow", null)
                         .WithMany()
                         .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DocQa.Infrastructure.Data.ChatFigureRow", b =>
+                {
+                    b.HasOne("DocQa.Infrastructure.Data.ChatDocumentRow", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

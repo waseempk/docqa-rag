@@ -6,6 +6,7 @@ support agent with tool guardrails.
 
 ## Features
 - **Chats**: upload PDF, DOCX, TXT or MD (PDF citations show the page number); files are embedded in the background.
+- **Figures**: pictures and charts in PDF and DOCX files are found, described by the model so they can be searched, and shown under the answers that cite them.
 - **Permissions**: admins manage users; some users can create chats; others can only ask.
 - **Answers**: streamed, cited, "I don't know" when the documents don't cover the question, private history.
 - **Agent API**: document search, order status and ticket drafts that a person approves.
@@ -80,7 +81,9 @@ flowchart LR
 ```
 
 1. The API saves an upload and marks it pending. The worker, a separate process, takes it from the database, extracts
-   the text, chunks it, embeds it and marks it ready. Several workers can run at once.
+   the text and figures, chunks and embeds the text and marks it ready. Several workers can run at once.
+   Each figure is one extra call to the chat model, at most `Figures:MaxPerDocument` (20) per file. Charts made in
+   Word are drawn from their own numbers and need no call.
 2. A question is embedded and compared only with the chunks of that chat, filtered in SQL.
 3. If nothing is close enough, the answer is "I don't know" and the chat model isn't called.
 4. Otherwise the best chunks go into a grounded prompt, and the answer streams back with its sources.
