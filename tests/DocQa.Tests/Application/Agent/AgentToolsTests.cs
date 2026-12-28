@@ -8,7 +8,7 @@ public class AgentToolsTests
 {
     // The store and embedder are not used by the methods under test, so null is fine here.
     private static AgentTools Create(ITicketStore? tickets = null) =>
-        new(null!, null!, tickets ?? new FakeTicketStore(), NullLogger<AgentTools>.Instance);
+        new(null!, tickets ?? new FakeTicketStore(), NullLogger<AgentTools>.Instance);
 
     [Fact]
     public void Known_order_returns_its_status() =>

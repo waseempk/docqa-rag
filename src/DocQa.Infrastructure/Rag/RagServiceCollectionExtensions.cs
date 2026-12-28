@@ -1,5 +1,7 @@
 using System.Globalization;
 using DocQa.Application.Rag;
+using DocQa.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,7 +30,10 @@ public static class RagServiceCollectionExtensions
 
         services.AddSingleton(chunking);
         services.AddSingleton(rag);
-        services.AddSingleton<IVectorStore, InMemoryVectorStore>();
+        var connectionString = configuration.GetConnectionString("Postgres")
+            ?? throw new InvalidOperationException("Set ConnectionStrings:Postgres in user secrets.");
+        services.AddDbContextFactory<DocQaDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseVector()));
+        services.AddSingleton<IVectorStore, PgVectorStore>();
         services.AddSingleton<Ingestor>();
         services.AddSingleton<Retriever>();
         services.AddSingleton<RagService>();

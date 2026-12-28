@@ -1,6 +1,7 @@
 using DocQa.Api.Extensions;
 using DocQa.Api.Middleware;
 using DocQa.Application.Rag;
+using DocQa.Infrastructure.Data;
 using DocQa.Infrastructure.AI;
 using DocQa.Infrastructure.Rag;
 using DocQa.Infrastructure.Agent;     
@@ -25,6 +26,8 @@ builder.Services.AddControllers();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+
+await app.Services.MigrateDatabaseAsync();
 
 await app.Services.GetRequiredService<Ingestor>()
     .IngestFolderAsync(Path.Combine(app.Environment.ContentRootPath, "Data"));

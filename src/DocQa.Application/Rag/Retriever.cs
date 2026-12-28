@@ -11,6 +11,6 @@ public class Retriever(
     public async Task<IReadOnlyList<(Chunk Chunk, float Score)>> SearchAsync(string query, CancellationToken ct = default)
     {
         var vector = await embedder.GenerateVectorAsync(query, cancellationToken: ct);
-        return store.Search(vector, options.TopK);
+        return await store.SearchAsync(vector, options.TopK, ct);
     }
 }
