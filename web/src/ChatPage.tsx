@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { api, type ChatDetails } from './api'
+import ChatThread from './ChatThread'
 
 type Props = { chatId: string; onBack: () => void; onDeleted: () => void }
 
 export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
   const [chat, setChat] = useState<ChatDetails | null>(null)
   const [email, setEmail] = useState('')
+  const [view, setView] = useState<'chat' | 'files'>('chat')
   const [error, setError] = useState('')
   const url = `/api/chats/${chatId}`
 
@@ -74,10 +76,15 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
         <>
           <div className="row">
             <h1>{chat.name}</h1>
-            {chat.canManage && <button onClick={remove}>Delete chat</button>}
+            <button onClick={() => setView(view === 'chat' ? 'files' : 'chat')}>
+              {view === 'chat' ? `Documents (${chat.documents.length})${chat.canManage ? ' and members' : ''}` : 'Back to chat'}
+            </button>
           </div>
-          <p className="muted">Asking questions arrives in the next phase.</p>
 
+          {view === 'chat' ? (
+            <ChatThread chatId={chat.id} ready={chat.documents.some(d => d.status === 'Ready')} />
+          ) : (
+          <>
           <h2>Documents</h2>
           {chat.canManage && (
             <label className="drop" onDragOver={e => e.preventDefault()} onDrop={drop}>
@@ -116,7 +123,10 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
                   </li>
                 ))}
               </ul>
+              <p><button onClick={remove}>Delete chat</button></p>
             </>
+          )}
+          </>
           )}
         </>
       )}

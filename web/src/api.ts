@@ -13,6 +13,36 @@ export class ApiError extends Error {
   }
 }
 
+export type Citation = { n: number; fileName: string }
+export type Message = { fromUser: boolean; text: string; citations: Citation[] }
+
+/** Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */
+export async function ask(chatId: string, question: string, onDelta: (text: string) => void): Promise<Message> {
+  const response = await fetch(`/api/chats/${chatId}/ask`, {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'docqa', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+  if (!response.ok) throw new ApiError(await errorText(response), response.status)
+
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += value
+    const lines = buffer.split('\n')
+    buffer = lines.pop()! // the last piece may be half a line
+    for (const line of lines) {
+      const part = JSON.parse(line)
+      if (part.error) throw new Error(part.error)
+      if (part.delta) onDelta(part.delta)
+      if (part.final !== undefined) return { fromUser: false, text: part.final, citations: part.citations }
+    }
+  }
+  throw new Error('The answer was cut off. Try again.')
+}
+
 export async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method,

@@ -31,6 +31,7 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
     public DbSet<ChatMemberRow> ChatMembers => Set<ChatMemberRow>();
     public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
     public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
+    public DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -60,6 +61,14 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
             d.HasIndex(x => new { x.ChatId, x.FileName }).IsUnique();
             d.HasIndex(x => x.Status);
             d.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChatMessageRow>(m =>
+        {
+            m.ToTable("chat_messages");
+            m.HasIndex(x => new { x.ChatId, x.UserId, x.Id });
+            m.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+            m.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<ChatChunkRow>(c =>

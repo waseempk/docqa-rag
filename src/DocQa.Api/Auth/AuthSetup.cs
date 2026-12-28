@@ -10,6 +10,7 @@ public static class Policies
 {
     public const string Admin = "admin";
     public const string Login = "login";
+    public const string Chat = "chat";
 }
 
 public static class Claims
@@ -73,6 +74,11 @@ public static class AuthSetup
         services.AddRateLimiter(o => o.AddPolicy(Policies.Login, http => RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })));
+
+        // Each question costs money, so limit them per signed-in user.
+        services.AddRateLimiter(o => o.AddPolicy(Policies.Chat, http => RateLimitPartition.GetFixedWindowLimiter(
+            http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) })));
 
         return services;
     }

@@ -5,17 +5,22 @@ using DocQa.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace DocQa.Api.Controllers;
 
 [ApiController]
 [Route("api/chats")]
 [Authorize]
-public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITextExtractor extractor) : ControllerBase
+public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITextExtractor extractor, ChatAnswerer answerer,
+    ILogger<ChatsController> log) : ControllerBase
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
     private const int MaxDocumentsPerChat = 50;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private string UserId => users.GetUserId(User)!;
     private bool CanCreate => User.HasClaim(c => c.Type is Claims.CreateChats or Claims.Admin);
@@ -165,6 +170,88 @@ public class ChatsController(DocQaDbContext db, UserManager<AppUser> users, ITex
         // Both ids, so a document of another chat can't be deleted through this one.
         var deleted = await db.ChatDocuments.Where(d => d.ChatId == chatId && d.Id == documentId).ExecuteDeleteAsync(ct);
         return deleted == 0 ? NotFound() : NoContent();
+    }
+
+    [HttpGet("{chatId:guid}/messages")]
+    public async Task<IActionResult> Messages(Guid chatId, CancellationToken ct)
+    {
+        if ((await FindAsync(chatId, ct)).Chat is null)
+            return NotFound();
+
+        var rows = await MyMessages(chatId).OrderBy(m => m.Id).ToListAsync(ct);
+        return Ok(rows.Select(m => new MessageDto(m.FromUser, m.Text,
+            m.CitationsJson is null ? [] : JsonSerializer.Deserialize<List<Citation>>(m.CitationsJson, Json)!)));
+    }
+
+    [HttpDelete("{chatId:guid}/messages")]
+    public async Task<IActionResult> ClearMessages(Guid chatId, CancellationToken ct)
+    {
+        if ((await FindAsync(chatId, ct)).Chat is null)
+            return NotFound();
+
+        await MyMessages(chatId).ExecuteDeleteAsync(ct);
+        return NoContent();
+    }
+
+    /// <summary>Streams the answer as one JSON object per line.</summary>
+    [HttpPost("{chatId:guid}/ask")]
+    [EnableRateLimiting(Policies.Chat)]
+    public async Task Ask(Guid chatId, QuestionRequest request, CancellationToken ct)
+    {
+        if ((await FindAsync(chatId, ct)).Chat is null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        var question = request.Question.Trim();
+        var history = (await MyMessages(chatId).OrderByDescending(m => m.Id).Take(6).ToListAsync(ct))
+            .AsEnumerable().Reverse()
+            .Select(m => new ChatTurn(m.FromUser, m.Text))
+            .ToList();
+
+        Response.ContentType = "application/x-ndjson; charset=utf-8";
+
+        async Task Send(object line)
+        {
+            await Response.WriteAsync(JsonSerializer.Serialize(line, Json) + "\n", ct);
+            await Response.Body.FlushAsync(ct);
+        }
+
+        try
+        {
+            await foreach (var part in answerer.AskAsync(chatId, question, history, ct))
+            {
+                if (part.Delta is not null)
+                {
+                    await Send(new { delta = part.Delta });
+                    continue;
+                }
+
+                // Question and answer are saved together, so history never holds half a turn.
+                db.ChatMessages.AddRange(
+                    new ChatMessageRow { ChatId = chatId, UserId = UserId, FromUser = true, Text = question, CreatedAt = DateTimeOffset.UtcNow },
+                    new ChatMessageRow
+                    {
+                        ChatId = chatId, UserId = UserId, FromUser = false, Text = part.Final!,
+                        CitationsJson = JsonSerializer.Serialize(part.Citations, Json), CreatedAt = DateTimeOffset.UtcNow
+                    });
+                await db.SaveChangesAsync(ct);
+                await Send(new { final = part.Final, citations = part.Citations });
+            }
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            // The status code has already been sent, so the error travels in the stream.
+            log.LogError(e, "chat answer failed");
+            await Send(new { error = "The answer failed. Try again." });
+        }
+    }
+
+    private IQueryable<ChatMessageRow> MyMessages(Guid chatId)
+    {
+        var me = UserId;
+        return db.ChatMessages.Where(m => m.ChatId == chatId && m.UserId == me);
     }
 
     private async Task<(ChatRow? Chat, ChatRole Role)> FindAsync(Guid chatId, CancellationToken ct)

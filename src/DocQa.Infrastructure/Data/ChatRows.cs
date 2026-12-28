@@ -44,3 +44,15 @@ public class ChatChunkRow
     public required string Text { get; set; }
     public required Vector Embedding { get; set; }
 }
+
+// One person's private conversation inside a chat.
+public class ChatMessageRow
+{
+    public long Id { get; set; }
+    public Guid ChatId { get; set; }
+    public required string UserId { get; set; }
+    public bool FromUser { get; set; }
+    public required string Text { get; set; }
+    public string? CitationsJson { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
