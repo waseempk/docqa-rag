@@ -1,0 +1,75 @@
+export type User = {
+  id: string
+  email: string
+  displayName: string
+  isAdmin: boolean
+  canCreateChats: boolean
+  isActive: boolean
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+export type Citation = { n: number; fileName: string }
+export type Message = { fromUser: boolean; text: string; citations: Citation[] }
+
+/** Asks a question and calls onDelta as the answer arrives. The server sends one JSON object per line. */
+export async function ask(chatId: string, question: string, onDelta: (text: string) => void): Promise<Message> {
+  const response = await fetch(`/api/chats/${chatId}/ask`, {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'docqa', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+  if (!response.ok) throw new ApiError(await errorText(response), response.status)
+
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += value
+    const lines = buffer.split('\n')
+    buffer = lines.pop()! // the last piece may be half a line
+    for (const line of lines) {
+      const part = JSON.parse(line)
+      if (part.error) throw new Error(part.error)
+      if (part.delta) onDelta(part.delta)
+      if (part.final !== undefined) return { fromUser: false, text: part.final, citations: part.citations }
+    }
+  }
+  throw new Error('The answer was cut off. Try again.')
+}
+
+export async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    // The server rejects changes without this header. Other websites can't add it.
+    // A file upload (FormData) sets its own content type.
+    headers: { 'X-Requested-With': 'docqa', ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+  })
+
+  if (!response.ok) throw new ApiError(await errorText(response), response.status)
+
+  const text = await response.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+async function errorText(response: Response): Promise<string> {
+  if (response.status === 429) return 'Too many attempts. Wait a minute and try again.'
+  const problem = await response.json().catch(() => null)
+  const fieldErrors = problem?.errors ? Object.values(problem.errors).flat().join(' ') : ''
+  return fieldErrors || problem?.detail || `Request failed (${response.status}).`
+}
+
+export type ChatSummary = { id: string; name: string; isOwner: boolean }
+export type ChatDetails = {
+  id: string
+  name: string
+  canManage: boolean
+  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; chunkCount: number }[]
+  members: { id: string; email: string; displayName: string; isOwner: boolean }[]
+}

@@ -5,7 +5,7 @@ using DocQa.Application.Agent;
 namespace DocQa.Api.Middleware;
 
 /// <summary>
-/// API-key check on everything except /health. Constant-time comparison.
+/// API-key check on everything except /health and /api. Constant-time comparison.
 /// The key that matches also decides the caller's role, so a client can't claim a role it wasn't given.
 /// </summary>
 public class ApiKeyMiddleware(RequestDelegate next, string serviceKey, string supportKey)
@@ -14,7 +14,8 @@ public class ApiKeyMiddleware(RequestDelegate next, string serviceKey, string su
 
     public async Task InvokeAsync(HttpContext ctx)
     {
-        if (ctx.Request.Path.StartsWithSegments("/health"))
+        // /api is for signed-in people and is protected by cookies and [Authorize] instead.
+        if (ctx.Request.Path.StartsWithSegments("/health") || ctx.Request.Path.StartsWithSegments("/api"))
         {
             await next(ctx);
             return;

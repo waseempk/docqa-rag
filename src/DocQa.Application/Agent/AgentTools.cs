@@ -1,14 +1,12 @@
 ﻿using System.ComponentModel;
 using DocQa.Application.Rag;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 namespace DocQa.Application.Agent;
 
 /// <summary>The functions the model may ask us to run. The descriptions are the model's only documentation.</summary>
 public class AgentTools(
-    IVectorStore store,
-    IEmbeddingGenerator<string, Embedding<float>> embedder,
+    Retriever retriever,
     ITicketStore tickets,
     ILogger<AgentTools> log)
 {
@@ -20,8 +18,7 @@ public class AgentTools(
         [Description("What to look for, in plain words")] string query)
     {
         log.LogInformation("tool SearchDocuments query={Query}", query);
-        var vector = await embedder.GenerateVectorAsync(query);
-        var hits = store.Search(vector, 4);
+        var hits = await retriever.SearchAsync(query);
         return string.Join("\n\n", hits.Select(h => $"(source: {h.Chunk.Source}) {h.Chunk.Text}"));
     }
 
