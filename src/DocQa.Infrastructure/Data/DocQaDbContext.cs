@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Pgvector;
 
@@ -19,7 +20,7 @@ public class ChunkRow
     public required Vector Embedding { get; set; }
 }
 
-public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : DbContext(options)
+public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : IdentityUserContext<AppUser>(options)
 {
     // text-embedding-3-small produces 1536 numbers. A different model needs a migration.
     public const int EmbeddingSize = 1536;
@@ -29,6 +30,8 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : DbContex
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        base.OnModelCreating(model);   // Identity tables
+
         model.HasPostgresExtension("vector");
 
         model.Entity<DocumentRow>(d =>

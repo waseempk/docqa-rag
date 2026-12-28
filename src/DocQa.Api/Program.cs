@@ -1,3 +1,4 @@
+using DocQa.Api.Auth;
 using DocQa.Api.Extensions;
 using DocQa.Api.Middleware;
 using DocQa.Application.Rag;
@@ -18,6 +19,7 @@ if (supportKey == serviceKey)
 builder.Services.AddAi(builder.Configuration);
 builder.Services.AddRag(builder.Configuration);
 builder.Services.AddAgent();
+builder.Services.AddUserAuth();
 builder.Services.AddApiRateLimiting(builder.Configuration);
 
 builder.Services.AddProblemDetails();   // errors come back as short JSON, not stack traces
@@ -28,12 +30,27 @@ var app = builder.Build();
 app.UseExceptionHandler();
 
 await app.Services.MigrateDatabaseAsync();
+await app.SeedAdminAsync();
 
 await app.Services.GetRequiredService<Ingestor>()
     .IngestFolderAsync(Path.Combine(app.Environment.ContentRootPath, "Data"));
 
 app.UseMiddleware<ApiKeyMiddleware>(serviceKey, supportKey);
+// A browser only sends a custom header from our own pages, which blocks forged requests from other sites.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method)
+        && ctx.Request.Headers["X-Requested-With"] != "docqa")
+    {
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+    await next();
+});
+
+app.UseAuthentication();
 app.UseRateLimiter();
+app.UseAuthorization();
 
 app.MapControllers();
 
