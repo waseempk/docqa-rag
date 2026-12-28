@@ -41,6 +41,7 @@ public class ChatChunkRow
     public Guid ChatId { get; set; }      // every search filters on this
     public Guid DocumentId { get; set; }
     public int Index { get; set; }
+    public int? Page { get; set; }
     public required string Text { get; set; }
     public required Vector Embedding { get; set; }
 }

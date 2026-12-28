@@ -122,6 +122,9 @@ namespace DocQa.Infrastructure.Data.Migrations
                     b.Property<int>("Index")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("Page")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasColumnType("text");

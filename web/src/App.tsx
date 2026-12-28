@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type User } from './api'
 import Chats from './Chats'
 import Login from './Login'
+import ThemeToggle from './ThemeToggle'
 import Users from './Users'
 
 export default function App() {
@@ -25,24 +26,27 @@ export default function App() {
   // Hiding a link is only convenience. The server checks permissions on every request.
   return (
     <>
+      <div className="shell">
       <header className="topbar">
-        <strong>DocQa</strong>
+        <strong className="brand"><span className="logo" aria-hidden="true">D</span>DocQa</strong>
         <nav>
           <button className={page === 'chats' ? 'link active' : 'link'} onClick={() => setPage('chats')}>Chats</button>
           {me.isAdmin && (
             <button className={page === 'users' ? 'link active' : 'link'} onClick={() => setPage('users')}>Users</button>
           )}
         </nav>
-        <span className="who">{me.displayName}</span>
+        <ThemeToggle />
+        <span className="who"><span className="avatar" aria-hidden="true">{me.displayName.charAt(0).toUpperCase()}</span>{me.displayName}</span>
         <button onClick={signOut}>Sign out</button>
       </header>
-      <main>
+      <main className={page === 'chats' ? 'full' : ''}>
         {page === 'users' && me.isAdmin ? (
           <Users me={me} />
         ) : (
           <Chats me={me} />
         )}
       </main>
+      </div>
     </>
   )
 }

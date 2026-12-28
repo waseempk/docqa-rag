@@ -22,7 +22,9 @@ public class ChatAccessTests
     {
         var extractor = new TextExtractor();
 
-        Assert.Equal("hello", extractor.Extract("a.txt", "hello"u8.ToArray()));
+        var page = Assert.Single(extractor.Extract("a.txt", "hello"u8.ToArray()));
+        Assert.Equal("hello", page.Text);
+        Assert.Null(page.Page);
         Assert.False(extractor.Supports("a.exe"));
     }
 }

@@ -7,7 +7,7 @@ using AiRole = Microsoft.Extensions.AI.ChatRole;
 
 namespace DocQa.Application.Chats;
 
-public record Passage(string FileName, string Text, float Score);
+public record Passage(string FileName, string Text, float Score, int? Page = null);
 
 /// <summary>Searches the documents of one chat, and no other.</summary>
 public interface IChatSearch
@@ -16,7 +16,7 @@ public interface IChatSearch
 }
 
 public record ChatTurn(bool FromUser, string Text);
-public record Citation(int N, string FileName);
+public record Citation(int N, string FileName, int? Page = null);
 
 /// <summary>Delta is set while the answer is arriving. Final and Citations are set once, at the end.</summary>
 public record AnswerPart(string? Delta, string? Final = null, IReadOnlyList<Citation>? Citations = null);
@@ -30,6 +30,14 @@ public class ChatAnswerer(
 {
     // Older turns are dropped, so a long conversation doesn't keep getting more expensive.
     private const int HistoryTurns = 6;
+
+    // Only the chat screen renders formatting, so /ask keeps the plain prompt.
+    private const string Formatting = """
+
+        Format the answer in Markdown so it is easy to scan: a short opening sentence, then headings or bullet
+        points where there are several items, with key terms in bold. Keep short answers short.
+        Put each citation right after the statement it supports, like [1][2], not all at the end.
+        """;
 
     public async IAsyncEnumerable<AnswerPart> AskAsync(
         Guid chatId, string question, IReadOnlyList<ChatTurn> history,
@@ -49,7 +57,7 @@ public class ChatAnswerer(
             yield break;
         }
 
-        var messages = new List<ChatMessage> { new(AiRole.System, GroundedPrompt.Instructions) };
+        var messages = new List<ChatMessage> { new(AiRole.System, GroundedPrompt.Instructions + Formatting) };
         messages.AddRange(history.TakeLast(HistoryTurns)
             .Select(t => new ChatMessage(t.FromUser ? AiRole.User : AiRole.Assistant, t.Text)));
         messages.Add(new ChatMessage(AiRole.User,
@@ -78,7 +86,7 @@ public class ChatAnswerer(
 
         // Only list the sources the answer actually cites.
         var citations = hits
-            .Select((h, i) => new Citation(i + 1, h.FileName))
+            .Select((h, i) => new Citation(i + 1, h.FileName, h.Page))
             .Where(c => final.Contains($"[{c.N}]"))
             .ToList();
 

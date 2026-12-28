@@ -5,7 +5,7 @@ Answers come only from that chat's documents and cite them. A separate API offer
 support agent with tool guardrails.
 
 ## Features
-- **Chats**: upload PDF, DOCX, TXT or MD; files are embedded in the background.
+- **Chats**: upload PDF, DOCX, TXT or MD (PDF citations show the page number); files are embedded in the background.
 - **Permissions**: admins manage users; some users can create chats; others can only ask.
 - **Answers**: streamed, cited, "I don't know" when the documents don't cover the question, private history.
 - **Agent API**: document search, order status and ticket drafts that a person approves.
@@ -132,7 +132,7 @@ Send the key in `X-Api-Key`. These endpoints use the sample documents in `Data/`
 - Cookies are HttpOnly and SameSite Strict, and changes need a custom header.
 - Passwords are hashed by ASP.NET Core Identity, with lockout and rate limits.
 - Every chat search is filtered by chat, and membership is checked on each request.
-- Retrieved text is treated as data. Answers are shown as plain text, so they can't load images or create links.
+- Retrieved text is treated as data. Answers are formatted from Markdown with raw HTML, links and images removed, so they can't contact other sites.
 - Uploads are limited by type, size and text length.
 - `Data/zz-poisoned-*.txt` are deliberate attack files for the evals.
 - No prompt fully prevents injection, so permissions and human approval limit the damage.

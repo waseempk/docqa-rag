@@ -69,12 +69,12 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
   }
 
   return (
-    <section className="card">
+    <section className="panel">
       <button className="link back" onClick={onBack}>← All chats</button>
       {error && <p className="error" role="alert">{error}</p>}
       {chat && (
         <>
-          <div className="row">
+          <div className="row panel-head">
             <h1>{chat.name}</h1>
             <button onClick={() => setView(view === 'chat' ? 'files' : 'chat')}>
               {view === 'chat' ? `Documents (${chat.documents.length})${chat.canManage ? ' and members' : ''}` : 'Back to chat'}
@@ -84,7 +84,7 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
           {view === 'chat' ? (
             <ChatThread chatId={chat.id} ready={chat.documents.some(d => d.status === 'Ready')} />
           ) : (
-          <>
+          <div className="manage">
           <h2>Documents</h2>
           {chat.canManage && (
             <label className="drop" onDragOver={e => e.preventDefault()} onDrop={drop}>
@@ -126,7 +126,7 @@ export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
               <p><button onClick={remove}>Delete chat</button></p>
             </>
           )}
-          </>
+          </div>
           )}
         </>
       )}

@@ -55,22 +55,26 @@ public class DocumentProcessor(
 
         try
         {
-            var text = extractor.Extract(document.FileName, document.Content);
-            if (text.Length == 0)
+            var pages = extractor.Extract(document.FileName, document.Content);
+            if (pages.Count == 0)
                 throw new InvalidDataException("No text found. Scanned images are not supported.");
 
-            var pieces = Chunker.Split(text, chunking.Size, chunking.Overlap).ToList();
+            // Each page is split on its own, so every chunk has exactly one page number.
+            var pieces = pages
+                .SelectMany(p => Chunker.Split(p.Text, chunking.Size, chunking.Overlap).Select(t => (p.Page, Text: t)))
+                .ToList();
             var index = 0;
             foreach (var batch in pieces.Chunk(BatchSize))
             {
-                var embeddings = await embedder.GenerateAsync(batch, cancellationToken: ct);
+                var embeddings = await embedder.GenerateAsync(batch.Select(p => p.Text), cancellationToken: ct);
                 for (var i = 0; i < batch.Length; i++)
                     db.ChatChunks.Add(new ChatChunkRow
                     {
                         ChatId = document.ChatId,
                         DocumentId = document.Id,
                         Index = index++,
-                        Text = batch[i],
+                        Page = batch[i].Page,
+                        Text = batch[i].Text,
                         Embedding = new Vector(embeddings[i].Vector)
                     });
             }
