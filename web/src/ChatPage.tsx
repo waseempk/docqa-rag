@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
+import { api, type ChatDetails } from './api'
+
+type Props = { chatId: string; onBack: () => void; onDeleted: () => void }
+
+export default function ChatPage({ chatId, onBack, onDeleted }: Props) {
+  const [chat, setChat] = useState<ChatDetails | null>(null)
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const url = `/api/chats/${chatId}`
+
+  const load = useCallback(() => api<ChatDetails>('GET', url).then(setChat, e => setError(e.message)), [url])
+  useEffect(() => { load() }, [load])
+
+  // While something is being embedded, ask again every two seconds.
+  const pending = chat?.documents.some(d => d.status === 'Pending')
+  useEffect(() => {
+    if (!pending) return
+    const timer = setInterval(load, 2000)
+    return () => clearInterval(timer)
+  }, [pending, load])
+
+  async function run(action: () => Promise<unknown>) {
+    setError('')
+    try {
+      await action()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    await load()
+  }
+
+  const upload = (files: FileList | null) =>
+    run(async () => {
+      for (const file of Array.from(files ?? [])) {
+        const form = new FormData()
+        form.append('file', file)
+        await api('POST', `${url}/documents`, form)
+      }
+    })
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    upload(event.target.files).finally(() => { event.target.value = '' })
+  }
+
+  function drop(event: DragEvent) {
+    event.preventDefault()
+    upload(event.dataTransfer.files)
+  }
+
+  function addMember(event: FormEvent) {
+    event.preventDefault()
+    run(async () => {
+      await api('POST', `${url}/members`, { email })
+      setEmail('')
+    })
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete "${chat!.name}" with all its documents? This can't be undone.`)) return
+    try {
+      await api('DELETE', url)
+      onDeleted()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  return (
+    <section className="card">
+      <button className="link back" onClick={onBack}>← All chats</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      {chat && (
+        <>
+          <div className="row">
+            <h1>{chat.name}</h1>
+            {chat.canManage && <button onClick={remove}>Delete chat</button>}
+          </div>
+          <p className="muted">Asking questions arrives in the next phase.</p>
+
+          <h2>Documents</h2>
+          {chat.canManage && (
+            <label className="drop" onDragOver={e => e.preventDefault()} onDrop={drop}>
+              <span>Drop files here or choose them</span>
+              <span className="muted">PDF, DOCX, TXT or MD, up to 10 MB</span>
+              <input type="file" multiple accept=".pdf,.docx,.txt,.md" onChange={choose} />
+            </label>
+          )}
+          <ul className="users">
+            {chat.documents.map(d => (
+              <li key={d.id}>
+                <div className="name">{d.fileName}<span className="muted">{Math.max(1, Math.round(d.size / 1024))} KB</span></div>
+                <span className={d.status === 'Failed' ? 'tag off' : 'tag'}>
+                  {d.status === 'Ready' ? `Ready · ${d.chunkCount} ${d.chunkCount === 1 ? 'chunk' : 'chunks'}` : d.status === 'Pending' ? 'Embedding…' : `Failed: ${d.error}`}
+                </span>
+                {chat.canManage && <button onClick={() => run(() => api('DELETE', `${url}/documents/${d.id}`))}>Delete</button>}
+              </li>
+            ))}
+          </ul>
+          {chat.documents.length === 0 && <p className="muted">No documents yet.</p>}
+
+          {chat.canManage && (
+            <>
+              <h2>Members</h2>
+              <form className="inline" onSubmit={addMember}>
+                <input type="email" aria-label="Member email" placeholder="Member's email" required value={email} onChange={e => setEmail(e.target.value)} />
+                <button>Add</button>
+              </form>
+              <ul className="users">
+                {chat.members.map(m => (
+                  <li key={m.id}>
+                    <div className="name">{m.displayName}<span className="muted">{m.email}</span></div>
+                    {m.isOwner
+                      ? <span className="tag">Owner</span>
+                      : <button onClick={() => run(() => api('DELETE', `${url}/members/${m.id}`))}>Remove</button>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

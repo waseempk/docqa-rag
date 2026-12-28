@@ -1,0 +1,46 @@
+using Pgvector;
+
+namespace DocQa.Infrastructure.Data;
+
+// A "chat" is a set of documents shared by its members.
+
+public class ChatRow
+{
+    public Guid Id { get; set; }
+    public required string Name { get; set; }
+    public required string OwnerId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public List<ChatMemberRow> Members { get; set; } = [];
+}
+
+public class ChatMemberRow
+{
+    public Guid ChatId { get; set; }
+    public required string UserId { get; set; }
+    public AppUser? User { get; set; }
+}
+
+public enum DocumentStatus { Pending, Ready, Failed }
+
+public class ChatDocumentRow
+{
+    public Guid Id { get; set; }
+    public Guid ChatId { get; set; }
+    public required string FileName { get; set; }
+    public long Size { get; set; }
+    public required byte[] Content { get; set; }
+    public DocumentStatus Status { get; set; }
+    public string? Error { get; set; }
+    public int ChunkCount { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class ChatChunkRow
+{
+    public long Id { get; set; }
+    public Guid ChatId { get; set; }      // every search filters on this
+    public Guid DocumentId { get; set; }
+    public int Index { get; set; }
+    public required string Text { get; set; }
+    public required Vector Embedding { get; set; }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type User } from './api'
+import Chats from './Chats'
 import Login from './Login'
 import Users from './Users'
 
@@ -39,11 +40,7 @@ export default function App() {
         {page === 'users' && me.isAdmin ? (
           <Users me={me} />
         ) : (
-          <section className="card">
-            <h1>Chats</h1>
-            <p className="muted">Chats and document upload arrive in the next phase.</p>
-            <p>You can {me.canCreateChats ? 'create chats and ask questions.' : 'ask questions in chats you are added to.'}</p>
-          </section>
+          <Chats me={me} />
         )}
       </main>
     </>

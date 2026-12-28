@@ -27,12 +27,48 @@ public class DocQaDbContext(DbContextOptions<DocQaDbContext> options) : Identity
 
     public DbSet<DocumentRow> Documents => Set<DocumentRow>();
     public DbSet<ChunkRow> Chunks => Set<ChunkRow>();
+    public DbSet<ChatRow> Chats => Set<ChatRow>();
+    public DbSet<ChatMemberRow> ChatMembers => Set<ChatMemberRow>();
+    public DbSet<ChatDocumentRow> ChatDocuments => Set<ChatDocumentRow>();
+    public DbSet<ChatChunkRow> ChatChunks => Set<ChatChunkRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);   // Identity tables
 
         model.HasPostgresExtension("vector");
+
+        model.Entity<ChatRow>(c =>
+        {
+            c.ToTable("chats");
+            c.Property(x => x.Name).HasMaxLength(100);
+            c.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            c.HasMany(x => x.Members).WithOne().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChatMemberRow>(m =>
+        {
+            m.ToTable("chat_members");
+            m.HasKey(x => new { x.ChatId, x.UserId });
+            m.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChatDocumentRow>(d =>
+        {
+            d.ToTable("chat_documents");
+            d.Property(x => x.FileName).HasMaxLength(200);
+            d.HasIndex(x => new { x.ChatId, x.FileName }).IsUnique();
+            d.HasIndex(x => x.Status);
+            d.HasOne<ChatRow>().WithMany().HasForeignKey(x => x.ChatId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChatChunkRow>(c =>
+        {
+            c.ToTable("chat_chunks");
+            c.Property(x => x.Embedding).HasColumnType($"vector({EmbeddingSize})");
+            c.HasIndex(x => x.ChatId);
+            c.HasOne<ChatDocumentRow>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         model.Entity<DocumentRow>(d =>
         {

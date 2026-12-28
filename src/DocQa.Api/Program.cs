@@ -2,6 +2,7 @@ using DocQa.Api.Auth;
 using DocQa.Api.Extensions;
 using DocQa.Api.Middleware;
 using DocQa.Application.Rag;
+using DocQa.Infrastructure.Chats;
 using DocQa.Infrastructure.Data;
 using DocQa.Infrastructure.AI;
 using DocQa.Infrastructure.Rag;
@@ -20,6 +21,7 @@ builder.Services.AddAi(builder.Configuration);
 builder.Services.AddRag(builder.Configuration);
 builder.Services.AddAgent();
 builder.Services.AddUserAuth();
+builder.Services.AddChats();
 builder.Services.AddApiRateLimiting(builder.Configuration);
 
 builder.Services.AddProblemDetails();   // errors come back as short JSON, not stack traces

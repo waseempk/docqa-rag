@@ -17,8 +17,9 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
   const response = await fetch(url, {
     method,
     // The server rejects changes without this header. Other websites can't add it.
-    headers: { 'X-Requested-With': 'docqa', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    // A file upload (FormData) sets its own content type.
+    headers: { 'X-Requested-With': 'docqa', ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
   })
 
   if (!response.ok) throw new ApiError(await errorText(response), response.status)
@@ -32,4 +33,13 @@ async function errorText(response: Response): Promise<string> {
   const problem = await response.json().catch(() => null)
   const fieldErrors = problem?.errors ? Object.values(problem.errors).flat().join(' ') : ''
   return fieldErrors || problem?.detail || `Request failed (${response.status}).`
+}
+
+export type ChatSummary = { id: string; name: string; isOwner: boolean }
+export type ChatDetails = {
+  id: string
+  name: string
+  canManage: boolean
+  documents: { id: string; fileName: string; size: number; status: 'Pending' | 'Ready' | 'Failed'; error: string | null; chunkCount: number }[]
+  members: { id: string; email: string; displayName: string; isOwner: boolean }[]
 }
